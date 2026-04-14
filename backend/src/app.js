@@ -1,0 +1,23 @@
+const express = require("express");
+const cors = require("cors");
+const urgenciasRoutes = require("./routes/urgencias.routes");
+require("dotenv").config();
+
+const connectDB = require("./config/db");
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+app.use("/urgencias", urgenciasRoutes);
+app.get("/", (req, res) => {
+  res.json({ message: "API TurnoSalud funcionando" });
+});
+
+connectDB();
+
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+  console.log(`Servidor corriendo en puerto ${PORT}`);
+});
