@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const router = express.Router();
 const Urgencia = require("../models/Urgencia");
 
@@ -13,7 +14,13 @@ router.get("/", async (req, res) => {
 
 router.get("/:id", async (req, res) => {
   try {
-    const urgencia = await Urgencia.findById(req.params.id);
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "ID de urgencia inválido" });
+    }
+
+    const urgencia = await Urgencia.findById(id);
 
     if (!urgencia) {
       return res.status(404).json({ error: "Urgencia no encontrada" });
