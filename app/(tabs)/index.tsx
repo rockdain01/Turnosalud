@@ -3,27 +3,7 @@ import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
-
-const urgenciasRM = [
-  { nombre: "Hospital Clínico Sur", ubicacion: { lat: -33.456, lng: -70.648 }, estado: "disponible" },
-  { nombre: "Urgencia Central Norte", ubicacion: { lat: -33.417, lng: -70.653 }, estado: "saturada" },
-  { nombre: "Clínica Metropolitana", ubicacion: { lat: -33.432, lng: -70.61 }, estado: "colapsada" },
-  { nombre: "Hospital San José", ubicacion: { lat: -33.413, lng: -70.653 }, estado: "saturada" },
-  { nombre: "Hospital Barros Luco Trudeau", ubicacion: { lat: -33.492, lng: -70.649 }, estado: "colapsada" },
-  { nombre: "Hospital El Salvador", ubicacion: { lat: -33.436, lng: -70.626 }, estado: "saturada" },
-  { nombre: "Hospital Sótero del Río", ubicacion: { lat: -33.576, lng: -70.579 }, estado: "colapsada" },
-  { nombre: "Hospital San Borja Arriarán", ubicacion: { lat: -33.454, lng: -70.641 }, estado: "disponible" },
-  { nombre: "Hospital Félix Bulnes", ubicacion: { lat: -33.428, lng: -70.735 }, estado: "saturada" },
-  { nombre: "Hospital Padre Hurtado", ubicacion: { lat: -33.535, lng: -70.642 }, estado: "disponible" },
-  { nombre: "Clínica Santa María", ubicacion: { lat: -33.423, lng: -70.625 }, estado: "disponible" },
-  { nombre: "Clínica Alemana", ubicacion: { lat: -33.386, lng: -70.572 }, estado: "saturada" },
-  { nombre: "Clínica Las Condes", ubicacion: { lat: -33.391, lng: -70.536 }, estado: "disponible" },
-  { nombre: "Hospital La Florida", ubicacion: { lat: -33.523, lng: -70.599 }, estado: "saturada" },
-  { nombre: "Hospital de Maipú", ubicacion: { lat: -33.511, lng: -70.784 }, estado: "colapsada" },
-  { nombre: "Hospital San Juan de Dios", ubicacion: { lat: -33.443, lng: -70.681 }, estado: "saturada" },
-  { nombre: "Clínica Dávila", ubicacion: { lat: -33.421, lng: -70.648 }, estado: "disponible" },
-  { nombre: "Hospital Parroquial de San Bernardo", ubicacion: { lat: -33.592, lng: -70.706 }, estado: "saturada" },
-];
+import urgenciasRM from '../../backend/src/data/urgenciasRM';
 
 const colorPorEstado: Record<string, string> = {
   disponible: '#22c55e',
@@ -95,7 +75,7 @@ export default function HomeScreen() {
           )}
 
           {/* Hospitales con emoji 🏥 */}
-          {urgenciasRM.map((hospital, index) => (
+          {urgenciasRM.map((hospital: any, index: number) => (
             <Marker
               key={index}
               coordinate={{
@@ -103,9 +83,9 @@ export default function HomeScreen() {
                 longitude: hospital.ubicacion.lng,
               }}
               title={hospital.nombre}
-              description={`Estado: ${hospital.estado}`}
+              description={`Estado: ${hospital.estadoActual.nivelColapso}`}
             >
-              <HospitalMarker estado={hospital.estado} />
+              <HospitalMarker estado={hospital.estadoActual.nivelColapso} />
             </Marker>
           ))}
         </MapView>
