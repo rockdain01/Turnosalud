@@ -25,6 +25,7 @@ Actualmente el backend permite:
 
 La carpeta `backend` tiene la siguiente estructura:
 
+```txt
 backend/
 ├── src/
 │   ├── config/
@@ -43,6 +44,7 @@ backend/
 ├── .env
 ├── package.json
 └── README.md
+```
 
 ---
 
