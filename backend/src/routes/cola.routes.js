@@ -4,6 +4,7 @@ const router = express.Router();
 
 const Urgencia = require("../models/Urgencia");
 const PacienteCola = require("../models/PacienteCola");
+const Notificacion = require("../models/Notificacion");
 
 function generarCodigoAcceso() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -62,6 +63,16 @@ router.post("/ingresar", async (req, res) => {
       ultimaActualizacion: new Date(),
     });
 
+    let notificacion = null;
+
+    if (tiempoEstimado <= 5) {
+      notificacion = await Notificacion.create({
+        codigoAcceso: paciente.codigoAcceso,
+        tipo: "atencion_proxima",
+        mensaje: "Tu atención está próxima. Dirígete a la sala de espera.",
+      });
+    }
+
     urgencia.estadoActual.pacientesEnEspera += 1;
     urgencia.estadoActual.ultimaActualizacion = new Date();
     await urgencia.save();
@@ -69,6 +80,7 @@ router.post("/ingresar", async (req, res) => {
     res.status(201).json({
       mensaje: "Paciente ingresado correctamente a la cola",
       paciente,
+      notificacion,
     });
   } catch (error) {
     console.error("Error ingresando paciente a cola:", error);
@@ -90,6 +102,64 @@ router.get("/:codigoAcceso", async (req, res) => {
   } catch (error) {
     console.error("Error obteniendo estado de espera:", error);
     res.status(500).json({ error: "Error obteniendo estado de espera" });
+  }
+});
+
+router.put("/:codigoAcceso/actualizar", async (req, res) => {
+  try {
+    const { codigoAcceso } = req.params;
+
+    const paciente = await PacienteCola.findOne({ codigoAcceso });
+
+    if (!paciente) {
+      return res.status(404).json({ error: "Código de acceso no encontrado" });
+    }
+
+    const tiempoAnterior = paciente.tiempoEstimado;
+
+    const descuento = Math.floor(Math.random() * 11) + 5;
+    const nuevoTiempo = Math.max(tiempoAnterior - descuento, 0);
+
+    paciente.tiempoEstimado = nuevoTiempo;
+    paciente.ultimaActualizacion = new Date();
+
+    if (nuevoTiempo === 0) {
+      paciente.estado = "atendido";
+    } else if (nuevoTiempo <= 15) {
+      paciente.estado = "proximo";
+    } else {
+      paciente.estado = "en_espera";
+    }
+
+    await paciente.save();
+
+    let notificacion = null;
+
+    if (nuevoTiempo <= 5) {
+      const notificacionExistente = await Notificacion.findOne({
+        codigoAcceso,
+        tipo: "atencion_proxima",
+      });
+
+      if (!notificacionExistente) {
+        notificacion = await Notificacion.create({
+          codigoAcceso,
+          tipo: "atencion_proxima",
+          mensaje: "Tu atención está próxima. Dirígete a la sala de espera.",
+        });
+      }
+    }
+
+    res.json({
+      mensaje: "Tiempo de espera actualizado correctamente",
+      tiempoAnterior,
+      tiempoNuevo: nuevoTiempo,
+      estado: paciente.estado,
+      paciente,
+    });
+  } catch (error) {
+    console.error("Error actualizando tiempo de espera:", error);
+    res.status(500).json({ error: "Error actualizando tiempo de espera" });
   }
 });
 

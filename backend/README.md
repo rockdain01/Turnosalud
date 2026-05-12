@@ -34,10 +34,12 @@ backend/
 │   │   └── urgenciasRM.js
 │   ├── models/
 │   │   ├── Urgencia.js
-│   │   └── PacienteCola.js
+│   │   ├── PacienteCola.js
+│   │   └── Notificacion.js
 │   ├── routes/
 │   │   ├── urgencias.routes.js
-│   │   └── cola.routes.js
+│   │   ├── cola.routes.js
+│   │   └── notificaciones.routes.js
 │   ├── services/
 │   │   └── seedUrgencias.js
 │   └── app.js
@@ -121,130 +123,6 @@ Esto permitirá poblar MongoDB con datos iniciales para trabajar con el frontend
 
 ---
 
-## Endpoints disponibles
-
----
-
-# URGENCIAS
-
-## Obtener todas las urgencias
-
-GET http://localhost:3000/urgencias
-
-Devuelve una lista con todas las urgencias simuladas almacenadas en MongoDB.
-
----
-
-## Obtener una urgencia por ID
-
-GET http://localhost:3000/urgencias/:id
-
-Devuelve la información detallada de una urgencia específica.
-
----
-
-# COLA DE PACIENTES
-
-## Ingresar paciente a la cola
-
-POST http://localhost:3000/cola/ingresar
-
-Permite registrar a un paciente en la cola de atención sin necesidad de crear cuenta.
-
-### Body (JSON)
-
-{
-  "urgenciaId": "ID_DE_URGENCIA",
-  "triage": 3
-}
-
-### Respuesta esperada
-
-{
-  "mensaje": "Paciente ingresado correctamente a la cola",
-  "paciente": {
-    "codigoAcceso": "GPDMFQ",
-    "tiempoEstimado": 44,
-    "estado": "en_espera"
-  }
-}
-
-### Qué hace este endpoint
-
-- valida que la urgencia exista
-- valida que el triage esté entre 1 y 5
-- calcula un tiempo estimado de espera
-- genera un código único de acceso
-- registra al paciente en la cola
-- aumenta la cantidad de pacientes en espera de esa urgencia
-
----
-
-## Consultar estado por código de acceso
-
-GET http://localhost:3000/cola/:codigoAcceso
-
-Ejemplo:
-
-GET http://localhost:3000/cola/GPDMFQ
-
-Permite consultar el estado del paciente usando únicamente su código de acceso.
-
-### Devuelve
-
-- urgencia asociada
-- tiempo estimado
-- estado actual
-- triage
-- hora de ingreso
-- última actualización
-
-Esto permite cumplir la lógica de acceso rápido sin necesidad de cuenta de usuario.
-
----
-
-## Ejemplo de estructura de una urgencia
-
-La API devuelve objetos con una estructura similar a esta:
-
-{
-  "_id": "69edb0f0e8d3a32028f6ce95",
-  "nombre": "Hospital Clínico Sur",
-  "direccion": "Av. Matta 1200",
-  "comuna": "Santiago",
-  "ubicacion": {
-    "lat": -33.456,
-    "lng": -70.648
-  },
-  "capacidadBase": 50,
-  "estadoActual": {
-    "nivelColapso": "disponible",
-    "pacientesEnEspera": 8,
-    "personalDisponible": 6,
-    "tiempoEstimado": 15,
-    "ultimaActualizacion": "2026-04-14T21:26:08.447Z"
-  }
-}
-
----
-
-## Flujo básico de trabajo recomendado
-
-1. Levantar Docker
-2. Iniciar MongoDB local
-3. Crear archivo `.env`
-4. Instalar dependencias
-5. Ejecutar `npm run seed`
-6. Ejecutar `npm run dev`
-7. Probar en navegador o Postman:
-   - http://localhost:3000/
-   - http://localhost:3000/urgencias
-   - POST /cola/ingresar
-   - GET /cola/:codigoAcceso
-
-
----
-
 ## Dataset actual de urgencias
 
 Actualmente el sistema cuenta con un dataset simulado de múltiples centros médicos y urgencias distribuidos en distintas comunas de Santiago y la Región Metropolitana.
@@ -289,6 +167,166 @@ La lógica del seed se encuentra separada de los datos para facilitar:
 
 ---
 
+## Endpoints disponibles
+
+### URGENCIAS
+
+#### Obtener todas las urgencias
+
+GET http://localhost:3000/urgencias
+
+Devuelve todas las urgencias simuladas registradas en MongoDB.
+
+Cada urgencia incluye:
+
+- nombre
+- dirección
+- comuna
+- coordenadas geográficas
+- capacidad base
+- estado de colapso
+- tiempo estimado
+- personal disponible
+
+---
+
+#### Obtener una urgencia por ID
+
+GET http://localhost:3000/urgencias/:id
+
+Devuelve la información detallada de una urgencia específica.
+
+---
+
+### COLA DE PACIENTES
+
+#### Ingresar paciente a la cola
+
+POST http://localhost:3000/cola/ingresar
+
+Permite ingresar un paciente a la cola de atención sin necesidad de crear cuenta.
+
+#### Body esperado
+
+```json
+{
+  "urgenciaId": "ID_DE_URGENCIA",
+  "triage": 3
+}
+```
+
+#### Respuesta
+
+El sistema genera automáticamente:
+
+- código único de acceso
+- tiempo estimado inicial
+- estado del paciente
+- registro en la cola
+
+Además, si el tiempo estimado inicial es menor o igual a 5 minutos, el sistema genera automáticamente una notificación de atención próxima.
+
+---
+
+#### Consultar estado de paciente
+
+GET http://localhost:3000/cola/:codigoAcceso
+
+Permite consultar:
+
+- estado actual
+- tiempo estimado
+- urgencia asociada
+- hora de ingreso
+- última actualización
+
+Ejemplo:
+
+GET http://localhost:3000/cola/GPDMFQ
+
+---
+
+#### Actualizar tiempo de espera
+
+PUT http://localhost:3000/cola/:codigoAcceso/actualizar
+
+Simula el avance de la cola y actualiza automáticamente:
+
+- tiempo estimado
+- estado del paciente
+- última actualización
+
+#### Estados posibles
+
+- en_espera
+- proximo
+- atendido
+
+Cuando el tiempo estimado baja a 15 minutos o menos, el paciente cambia automáticamente al estado:
+
+```txt
+proximo
+```
+
+Cuando el tiempo estimado llega a 0:
+
+```txt
+atendido
+```
+
+---
+
+### NOTIFICACIONES
+
+#### Obtener notificaciones
+
+GET http://localhost:3000/notificaciones/:codigoAcceso
+
+Permite consultar las notificaciones asociadas a un paciente.
+
+Ejemplo:
+
+GET http://localhost:3000/notificaciones/GPDMFQ
+
+---
+
+#### Tipos de notificación implementados
+
+Actualmente el sistema soporta:
+
+- atencion_proxima
+- aumento_espera (preparado para futuras etapas)
+- info
+
+---
+
+#### Generación automática de notificaciones
+
+El sistema genera automáticamente una notificación cuando:
+
+- un paciente entra directamente con tiempo estimado <= 5 minutos
+- un paciente reduce su tiempo estimado a <= 5 minutos durante las actualizaciones
+
+Esto permite simular avisos de atención próxima sin necesidad de autenticación o cuentas de usuario.
+
+---
+
+## Flujo básico de trabajo recomendado
+
+1. Levantar Docker
+2. Iniciar MongoDB local
+3. Crear archivo `.env`
+4. Instalar dependencias
+5. Ejecutar `npm run seed`
+6. Ejecutar `npm run dev`
+7. Probar en navegador o Postman:
+   - http://localhost:3000/
+   - http://localhost:3000/urgencias
+   - POST /cola/ingresar
+   - GET /cola/:codigoAcceso
+
+---
+
 ## Estados simulados disponibles
 
 Actualmente las urgencias pueden encontrarse en tres estados:
@@ -324,6 +362,41 @@ Esto permite renderizar marcadores y estados dinámicos directamente desde Mongo
 
 ---
 
+## Estado actual del proyecto
+
+Actualmente el backend implementa funcionalidades correspondientes a:
+
+### Sprint 1
+
+- visualización de urgencias
+- estados de colapso simulados
+- tiempos estimados
+- dataset geográfico para integración con mapa
+- filtros preparados para frontend
+
+### Sprint 2
+
+- ingreso automático a cola
+- acceso mediante código único
+- seguimiento del estado del paciente
+- actualización dinámica del tiempo estimado
+- estados dinámicos de atención
+- sistema básico de notificaciones
+
+---
+
+## Próximos pasos sugeridos
+
+- integración completa con frontend y mapa
+- filtros visuales por estado y tipo de centro
+- simulación dinámica de aumento de espera
+- notificaciones en tiempo real
+- avance automático de cola
+- panel administrativo para monitoreo
+- sincronización periódica automática
+
+---
+
 ## Importante para el equipo
 
 Cada vez que se modifique el dataset de urgencias, es necesario volver a ejecutar:
@@ -333,29 +406,3 @@ npm run seed
 Esto reemplazará las urgencias anteriores por la nueva versión del dataset.
 
 ---
-
-## Estado actual del proyecto
-
-Actualmente ya se encuentra implementado:
-
-- HU-01 → Visualización de urgencias
-- HU-02 → Estado de colapso
-- HU-03 → Filtros base preparados para integración frontend
-- HU-04 → Cálculo simulado de colapso
-- HU-05 → Primera estimación de tiempo de espera
-- HU-06 → Ingreso automático a cola
-- HU-07 → Acceso sin cuenta mediante código único
-- HU-08 → Seguimiento inicial del tiempo estimado
-
----
-
-## Próximos pasos sugeridos
-
-- integrar frontend con `/urgencias`
-- conectar mapa real con Google Maps o alternativa
-- mejorar actualización automática del tiempo estimado
-- implementar notificación cuando la atención esté próxima
-- generar aviso si el tiempo aumenta considerablemente
-- agregar lógica de avance real de cola
-- mejorar estados del paciente (próximo / atendido / finalizado)
-- implementar filtros por estado y tipo de centro
