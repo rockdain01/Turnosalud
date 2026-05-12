@@ -1,7 +1,5 @@
 # Backend TurnoSalud
 
-# Backend TurnoSalud
-
 Backend del proyecto **TurnoSalud**, encargado de gestionar las urgencias simuladas y exponer los endpoints necesarios para que el frontend consuma la información del sistema.
 
 Actualmente el backend permite:
@@ -31,6 +29,8 @@ backend/
 ├── src/
 │   ├── config/
 │   │   └── db.js
+│   ├── data/
+│   │   └── urgenciasRM.js
 │   ├── models/
 │   │   ├── Urgencia.js
 │   │   └── PacienteCola.js
@@ -240,6 +240,96 @@ La API devuelve objetos con una estructura similar a esta:
    - POST /cola/ingresar
    - GET /cola/:codigoAcceso
 
+
+---
+
+## Dataset actual de urgencias
+
+Actualmente el sistema cuenta con un dataset simulado de múltiples centros médicos y urgencias distribuidos en distintas comunas de Santiago y la Región Metropolitana.
+
+El dataset incluye:
+
+- hospitales públicos
+- clínicas privadas
+- centros de atención de urgencia
+- distintos niveles de colapso simulados
+
+La información utilizada actualmente es simulada y fue diseñada para permitir:
+
+- visualización realista en el mapa
+- pruebas de integración frontend/backend
+- simulación de tiempos de espera
+- pruebas de filtros y estados de urgencia
+
+---
+
+## Archivo de datos principal
+
+Las urgencias se encuentran definidas en:
+
+src/data/urgenciasRM.js
+
+Este archivo contiene:
+
+- nombre del centro
+- dirección
+- comuna
+- coordenadas geográficas
+- capacidad base
+- estado actual simulado
+
+La lógica del seed se encuentra separada de los datos para facilitar:
+
+- mantenimiento
+- expansión futura
+- reutilización del dataset
+- trabajo colaborativo
+
+---
+
+## Estados simulados disponibles
+
+Actualmente las urgencias pueden encontrarse en tres estados:
+
+- disponible
+- saturada
+- colapsada
+
+Cada estado afecta automáticamente:
+
+- pacientes en espera
+- personal disponible
+- tiempo estimado
+- visualización esperada en frontend
+
+---
+
+## Integración esperada con frontend
+
+El frontend y el sistema de mapa deben consumir principalmente:
+
+GET http://localhost:3000/urgencias
+
+Cada objeto contiene:
+
+- coordenadas
+- estado de colapso
+- tiempo estimado
+- capacidad
+- información del centro
+
+Esto permite renderizar marcadores y estados dinámicos directamente desde MongoDB.
+
+---
+
+## Importante para el equipo
+
+Cada vez que se modifique el dataset de urgencias, es necesario volver a ejecutar:
+
+npm run seed
+
+Esto reemplazará las urgencias anteriores por la nueva versión del dataset.
+
 ---
 
 ## Estado actual del proyecto
@@ -266,3 +356,4 @@ Actualmente ya se encuentra implementado:
 - generar aviso si el tiempo aumenta considerablemente
 - agregar lógica de avance real de cola
 - mejorar estados del paciente (próximo / atendido / finalizado)
+- implementar filtros por estado y tipo de centro
