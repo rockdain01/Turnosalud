@@ -2,6 +2,8 @@ const express = require("express");
 const cors = require("cors");
 const urgenciasRoutes = require("./routes/urgencias.routes");
 const colaRoutes = require("./routes/cola.routes");
+const notificacionesRoutes = require("./routes/notificaciones.routes");
+
 require("dotenv").config();
 
 const connectDB = require("./config/db");
@@ -12,6 +14,7 @@ app.use(cors());
 app.use(express.json());
 app.use("/urgencias", urgenciasRoutes);
 app.use("/cola", colaRoutes);
+app.use("/notificaciones", notificacionesRoutes);
 app.get("/", (req, res) => {
   res.json({ message: "API TurnoSalud funcionando" });
 });
