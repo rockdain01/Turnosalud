@@ -1,98 +1,179 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import * as Location from 'expo-location';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+const API_URL = 'http://192.168.1.9:8081/urgencias';
+
+type Urgencia = {
+  _id: string;
+  nombre: string;
+  comuna: string;
+  ubicacion: {
+    lat: number;
+    lng: number;
+  };
+  estadoActual: {
+    nivelColapso: string;
+    pacientesEnEspera: number;
+    tiempoEstimado: number;
+  };
+};
+
+const colorPorEstado: Record<string, string> = {
+  disponible: '#22c55e',
+  saturada: '#f97316',
+  colapsada: '#ef4444',
+};
+
+function HospitalMarker({ estado }: { estado: string }) {
+  return (
+    <View style={[styles.hospitalPin, { backgroundColor: colorPorEstado[estado] || '#6b7280' }]}>
+      <Text style={styles.hospitalEmoji}>H</Text>
+    </View>
+  );
+}
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">¡Bienvenido a la app emperador benjamin!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [location, setLocation] = useState<Location.LocationObject | null>(null);
+  const [urgencias, setUrgencias] = useState<Urgencia[]>([]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  useEffect(() => {
+    async function cargarDatos() {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+
+        if (status === 'granted') {
+          const currentLocation = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.High,
+          });
+
+          setLocation(currentLocation);
+        } else {
+          setErrorMsg('Permiso de ubicación denegado');
+        }
+
+        const response = await fetch(API_URL);
+
+        if (!response.ok) {
+          throw new Error('No se pudieron cargar las urgencias');
+        }
+
+        const data = await response.json();
+        setUrgencias(data);
+      } catch (error) {
+        console.error(error);
+        setErrorMsg('Error cargando datos del sistema');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    cargarDatos();
+  }, []);
+
+  const region = {
+    latitude: -33.47,
+    longitude: -70.64,
+    latitudeDelta: 0.28,
+    longitudeDelta: 0.28,
+  };
+
+  return (
+    <View style={styles.container}>
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" />
+          <Text>Obteniendo datos...</Text>
+        </View>
+      ) : (
+        <MapView
+          style={styles.map}
+          initialRegion={region}
+          showsUserLocation={false}
+          showsMyLocationButton={true}
+        >
+          {location && (
+            <Marker
+              coordinate={{
+                latitude: location.coords.latitude,
+                longitude: location.coords.longitude,
+              }}
+              title="Mi ubicación"
+              description="Estás aquí"
+              pinColor="blue"
+            />
+          )}
+
+          {urgencias.map((hospital) => (
+            <Marker
+              key={hospital._id}
+              coordinate={{
+                latitude: hospital.ubicacion.lat,
+                longitude: hospital.ubicacion.lng,
+              }}
+              title={hospital.nombre}
+              description={`Estado: ${hospital.estadoActual.nivelColapso} | Espera: ${hospital.estadoActual.tiempoEstimado} min`}
+            >
+              <HospitalMarker estado={hospital.estadoActual.nivelColapso} />
+            </Marker>
+          ))}
+        </MapView>
+      )}
+
+      {errorMsg && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{errorMsg}</Text>
+        </View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: { flex: 1 },
+  map: {
+    width: '100%',
+    height: '100%',
+  },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  errorBanner: {
     position: 'absolute',
+    bottom: 20,
+    left: 20,
+    right: 20,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    padding: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  errorText: {
+    color: 'white',
+  },
+  hospitalPin: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'white',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 5,
+  },
+  hospitalEmoji: {
+    fontSize: 16,
+    color: 'white',
+    fontWeight: 'bold',
   },
 });
