@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
-const API_URL = 'http://192.168.1.9:8081/urgencias';
+const API_URL = 'https://turnosalud.onrender.com/urgencias';
 
 type Urgencia = {
   _id: string;
