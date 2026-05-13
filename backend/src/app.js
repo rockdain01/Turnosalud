@@ -20,7 +20,25 @@ app.use("/demo", demoRoutes);
 app.get("/", (req, res) => {
   res.json({ message: "API TurnoSalud funcionando" });
 });
+app.get("/health", async (req, res) => {
+  try {
+    const mongoose = require("mongoose");
 
+    res.json({
+      status: "ok",
+      service: "TurnoSalud API",
+      database:
+        mongoose.connection.readyState === 1
+          ? "connected"
+          : "disconnected",
+      timestamp: new Date(),
+    });
+  } catch (error) {
+    res.status(500).json({
+      status: "error",
+    });
+  }
+});
 connectDB();
 
 const PORT = process.env.PORT || 3000;
