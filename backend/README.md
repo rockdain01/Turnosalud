@@ -15,7 +15,8 @@ Actualmente el backend permite:
 ## Requisitos
 
 - Node.js instalado
-- Docker Desktop corriendo
+- Cuenta MongoDB Atlas
+- Cuenta Render
 - Visual Studio Code o cualquier editor de código
 - Terminal funcional en Windows, PowerShell o CMD
 
@@ -39,9 +40,11 @@ backend/
 │   ├── routes/
 │   │   ├── urgencias.routes.js
 │   │   ├── cola.routes.js
-│   │   └── notificaciones.routes.js
+│   │   ├── notificaciones.routes.js
+│   │   └── demo.routes.js
 │   ├── services/
-│   │   └── seedUrgencias.js
+│   │   ├── seedUrgencias.js
+│   │   └── calcularEstadoUrgencia.js
 │   └── app.js
 ├── .env
 ├── package.json
@@ -63,28 +66,12 @@ npm install --save-dev nodemon
 
 ---
 
-## Levantar MongoDB con Docker
-
-Para iniciar una instancia local de MongoDB en Docker, ejecutar:
-
-docker run -d --name mongo-turnosalud -p 27017:27017 mongo
-
-Si el contenedor ya existe pero está detenido, iniciarlo con:
-
-docker start mongo-turnosalud
-
-Para verificar que está corriendo:
-
-docker ps
-
----
-
 ## Variables de entorno
 
 Crear un archivo llamado `.env` dentro de la carpeta `backend` con el siguiente contenido:
 
 PORT=3000
-MONGO_URI=mongodb://127.0.0.1:27017/turnosalud
+MONGO_URI=URI_ENTREGADA_POR_MONGODB_ATLAS
 
 ---
 
@@ -109,17 +96,24 @@ npm run dev
 Si todo está correcto, la terminal debería mostrar algo similar a:
 
 Servidor corriendo en puerto 3000
-Mongo conectado
+MongoDB conectado correctamente
 
 ---
 
 ## Cargar datos simulados
 
-Para insertar urgencias simuladas en la base de datos local:
+Para insertar urgencias y pacientes simulados en MongoDB Atlas:
 
+```bash
 npm run seed
+```
 
-Esto permitirá poblar MongoDB con datos iniciales para trabajar con el frontend y las historias del Sprint 1.
+El seed actual:
+
+- inserta urgencias simuladas
+- crea pacientes reales asociados a cada urgencia
+- sincroniza estados iniciales de colapso
+- permite pruebas dinámicas de atención y saturación
 
 ---
 
@@ -173,7 +167,7 @@ La lógica del seed se encuentra separada de los datos para facilitar:
 
 #### Obtener todas las urgencias
 
-GET http://localhost:3000/urgencias
+GET https://turnosalud.onrender.com/urgencias
 
 Devuelve todas las urgencias simuladas registradas en MongoDB.
 
@@ -192,7 +186,7 @@ Cada urgencia incluye:
 
 #### Obtener una urgencia por ID
 
-GET http://localhost:3000/urgencias/:id
+GET https://turnosalud.onrender.com/urgencias/:id
 
 Devuelve la información detallada de una urgencia específica.
 
@@ -202,7 +196,7 @@ Devuelve la información detallada de una urgencia específica.
 
 #### Ingresar paciente a la cola
 
-POST http://localhost:3000/cola/ingresar
+POST https://turnosalud.onrender.com/cola/ingresar
 
 Permite ingresar un paciente a la cola de atención sin necesidad de crear cuenta.
 
@@ -230,7 +224,7 @@ Además, si el tiempo estimado inicial es menor o igual a 5 minutos, el sistema 
 
 #### Consultar estado de paciente
 
-GET http://localhost:3000/cola/:codigoAcceso
+GET https://turnosalud.onrender.com/cola/:codigoAcceso
 
 Permite consultar:
 
@@ -242,13 +236,13 @@ Permite consultar:
 
 Ejemplo:
 
-GET http://localhost:3000/cola/GPDMFQ
+GET https://turnosalud.onrender.com/cola/GPDMFQ
 
 ---
 
 #### Actualizar tiempo de espera
 
-PUT http://localhost:3000/cola/:codigoAcceso/actualizar
+PUT https://turnosalud.onrender.com/cola/:codigoAcceso/actualizar
 
 Simula el avance de la cola y actualiza automáticamente:
 
@@ -280,13 +274,13 @@ atendido
 
 #### Obtener notificaciones
 
-GET http://localhost:3000/notificaciones/:codigoAcceso
+GET https://turnosalud.onrender.com/notificaciones/:codigoAcceso
 
 Permite consultar las notificaciones asociadas a un paciente.
 
 Ejemplo:
 
-GET http://localhost:3000/notificaciones/GPDMFQ
+GET https://turnosalud.onrender.com/notificaciones/GPDMFQ
 
 ---
 
@@ -311,19 +305,81 @@ Esto permite simular avisos de atención próxima sin necesidad de autenticació
 
 ---
 
-## Flujo básico de trabajo recomendado
+#### Obtener pacientes de una urgencia
 
-1. Levantar Docker
-2. Iniciar MongoDB local
-3. Crear archivo `.env`
-4. Instalar dependencias
-5. Ejecutar `npm run seed`
-6. Ejecutar `npm run dev`
-7. Probar en navegador o Postman:
-   - http://localhost:3000/
-   - http://localhost:3000/urgencias
-   - POST /cola/ingresar
-   - GET /cola/:codigoAcceso
+GET https://turnosalud.onrender.com/cola/urgencia/:urgenciaId
+
+Permite obtener:
+
+- pacientes activos
+- pacientes atendidos
+- historial total
+- estado actual de la urgencia
+
+---
+
+#### Atender paciente manualmente
+
+PUT https://turnosalud.onrender.com/cola/:codigoAcceso/atender
+
+Permite:
+
+- marcar paciente como atendido
+- actualizar estado de urgencia
+- disminuir saturación automáticamente
+
+---
+
+#### Reiniciar demo
+
+POST https://turnosalud.onrender.com/demo/reset
+
+Reinicia completamente el estado de demostración:
+
+- elimina urgencias anteriores
+- elimina pacientes anteriores
+- elimina notificaciones
+- vuelve a insertar dataset inicial
+- crea pacientes simulados reales asociados a cada urgencia
+
+Este endpoint fue diseñado para facilitar demostraciones y pruebas del sistema.
+
+---
+
+#### Health
+
+```txt
+GET https://turnosalud.onrender.com/health
+```
+
+Este endpoint permite verificar:
+
+- estado del backend
+- conexión con MongoDB Atlas
+- disponibilidad general de la API
+
+#### Flujo básico de demostración
+
+1. Abrir:
+
+```txt
+https://turnosalud.onrender.com/health
+```
+
+Esto despierta Render y verifica conexión con MongoDB Atlas.
+
+2. Abrir frontend Expo.
+
+3. Verificar carga del mapa y estados de urgencia.
+
+4. Utilizar Postman para:
+
+- ingresar pacientes
+- atender pacientes
+- modificar saturación
+- reiniciar demo
+
+5. Verificar cambios dinámicos en frontend.
 
 ---
 
@@ -348,18 +404,43 @@ Cada estado afecta automáticamente:
 
 El frontend y el sistema de mapa deben consumir principalmente:
 
-GET http://localhost:3000/urgencias
+```txt
+GET https://turnosalud.onrender.com/urgencias
+```
 
 Cada objeto contiene:
 
-- coordenadas
+- coordenadas geográficas
 - estado de colapso
 - tiempo estimado
-- capacidad
-- información del centro
+- cantidad de pacientes en espera
+- capacidad base
+- información del centro médico
 
-Esto permite renderizar marcadores y estados dinámicos directamente desde MongoDB.
+Esto permite renderizar marcadores y estados dinámicos directamente desde MongoDB Atlas mediante la API desplegada en Render.
 
+---
+## Deploy actual
+
+Actualmente el backend se encuentra desplegado en Render y conectado a MongoDB Atlas.
+
+### URL pública
+
+```txt
+https://turnosalud.onrender.com
+```
+
+---
+
+## Arquitectura actual
+
+```txt
+Frontend Expo / React Native
+↓
+Backend Express desplegado en Render
+↓
+MongoDB Atlas
+```
 ---
 
 ## Estado actual del proyecto
@@ -371,7 +452,7 @@ Actualmente el backend implementa funcionalidades correspondientes a:
 - visualización de urgencias
 - estados de colapso simulados
 - tiempos estimados
-- dataset geográfico para integración con mapa
+- dataset geográfico persistente para integración con mapa
 - filtros preparados para frontend
 
 ### Sprint 2
@@ -406,3 +487,9 @@ npm run seed
 Esto reemplazará las urgencias anteriores por la nueva versión del dataset.
 
 ---
+
+## Consideración importante
+
+El backend utiliza el plan gratuito de Render.
+
+Si el servidor pasa un tiempo sin uso, la primera request puede tardar algunos segundos mientras el contenedor vuelve a iniciarse.
