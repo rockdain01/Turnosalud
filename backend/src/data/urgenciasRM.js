@@ -175,4 +175,4 @@ const urgenciasRM = [
   },
 ];
 
-export default urgenciasRM;
+module.exports = urgenciasRM;

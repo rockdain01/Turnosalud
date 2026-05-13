@@ -1,9 +1,24 @@
-import { ThemedText } from '@/components/themed-text';
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
-import urgenciasRM from '../../backend/src/data/urgenciasRM';
+
+const API_URL = 'http://192.168.1.9:8081/urgencias';
+
+type Urgencia = {
+  _id: string;
+  nombre: string;
+  comuna: string;
+  ubicacion: {
+    lat: number;
+    lng: number;
+  };
+  estadoActual: {
+    nivelColapso: string;
+    pacientesEnEspera: number;
+    tiempoEstimado: number;
+  };
+};
 
 const colorPorEstado: Record<string, string> = {
   disponible: '#22c55e',
@@ -13,31 +28,50 @@ const colorPorEstado: Record<string, string> = {
 
 function HospitalMarker({ estado }: { estado: string }) {
   return (
-    <View style={[styles.hospitalPin, { backgroundColor: colorPorEstado[estado] }]}>
-      <Text style={styles.hospitalEmoji}>🏥</Text>
+    <View style={[styles.hospitalPin, { backgroundColor: colorPorEstado[estado] || '#6b7280' }]}>
+      <Text style={styles.hospitalEmoji}>H</Text>
     </View>
   );
 }
 
 export default function HomeScreen() {
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
+  const [urgencias, setUrgencias] = useState<Urgencia[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        setErrorMsg('Permiso de ubicación denegado');
+    async function cargarDatos() {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+
+        if (status === 'granted') {
+          const currentLocation = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.High,
+          });
+
+          setLocation(currentLocation);
+        } else {
+          setErrorMsg('Permiso de ubicación denegado');
+        }
+
+        const response = await fetch(API_URL);
+
+        if (!response.ok) {
+          throw new Error('No se pudieron cargar las urgencias');
+        }
+
+        const data = await response.json();
+        setUrgencias(data);
+      } catch (error) {
+        console.error(error);
+        setErrorMsg('Error cargando datos del sistema');
+      } finally {
         setLoading(false);
-        return;
       }
-      const currentLocation = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
-      setLocation(currentLocation);
-      setLoading(false);
-    })();
+    }
+
+    cargarDatos();
   }, []);
 
   const region = {
@@ -52,7 +86,7 @@ export default function HomeScreen() {
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" />
-          <ThemedText>Obteniendo ubicación...</ThemedText>
+          <Text>Obteniendo datos...</Text>
         </View>
       ) : (
         <MapView
@@ -61,7 +95,6 @@ export default function HomeScreen() {
           showsUserLocation={false}
           showsMyLocationButton={true}
         >
-          {/* Tu ubicación actual — pin azul normal */}
           {location && (
             <Marker
               coordinate={{
@@ -74,16 +107,15 @@ export default function HomeScreen() {
             />
           )}
 
-          {/* Hospitales con emoji 🏥 */}
-          {urgenciasRM.map((hospital: any, index: number) => (
+          {urgencias.map((hospital) => (
             <Marker
-              key={index}
+              key={hospital._id}
               coordinate={{
                 latitude: hospital.ubicacion.lat,
                 longitude: hospital.ubicacion.lng,
               }}
               title={hospital.nombre}
-              description={`Estado: ${hospital.estadoActual.nivelColapso}`}
+              description={`Estado: ${hospital.estadoActual.nivelColapso} | Espera: ${hospital.estadoActual.tiempoEstimado} min`}
             >
               <HospitalMarker estado={hospital.estadoActual.nivelColapso} />
             </Marker>
@@ -93,7 +125,7 @@ export default function HomeScreen() {
 
       {errorMsg && (
         <View style={styles.errorBanner}>
-          <ThemedText>⚠️ {errorMsg} — mostrando hospitales igual</ThemedText>
+          <Text style={styles.errorText}>{errorMsg}</Text>
         </View>
       )}
     </View>
@@ -101,9 +133,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   map: {
     width: '100%',
     height: '100%',
@@ -124,6 +154,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
+  errorText: {
+    color: 'white',
+  },
   hospitalPin: {
     width: 36,
     height: 36,
@@ -139,6 +172,8 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   hospitalEmoji: {
-    fontSize: 18,
+    fontSize: 16,
+    color: 'white',
+    fontWeight: 'bold',
   },
 });
