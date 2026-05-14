@@ -1,50 +1,114 @@
-# Welcome to your Expo app 👋
+# TurnoSalud
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+TurnoSalud es una aplicación móvil desarrollada para visualizar el estado de urgencias médicas en tiempo real y permitir el seguimiento dinámico de pacientes en cola de atención.
 
-## Get started
+El sistema busca ayudar a los usuarios a tomar mejores decisiones respecto a qué centro de urgencia acudir, entregando información actualizada sobre niveles de colapso, tiempos estimados de espera y estado general de cada centro médico.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+# Funcionalidades principales
 
-2. Start the app
+- visualización de urgencias en mapa interactivo
+- estados dinámicos de colapso
+- ingreso de pacientes a cola de atención
+- seguimiento de estado de atención
+- notificaciones dinámicas
+- persistencia cloud mediante MongoDB Atlas
 
-   ```bash
-   npx expo start
-   ```
+---
 
-In the output, you'll find options to open the app in a
+# Arquitectura general
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```txt
+Frontend Expo / React Native
+↓
+Backend Express desplegado en Render
+↓
+MongoDB Atlas
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-## Learn more
+# Tecnologías utilizadas
 
-To learn more about developing your project with Expo, look at the following resources:
+## Frontend
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- Expo
+- React Native
+- TypeScript
+- react-native-maps
 
-## Join the community
+## Backend
 
-Join our community of developers creating universal apps.
+- Node.js
+- Express
+- MongoDB Atlas
+- Mongoose
+- Render
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+---
+
+# Estructura del proyecto
+
+```txt
+TURNOSALUD/
+├── backend/
+│   └── README.md
+│
+├── frontend/
+│   └── README.md
+│
+└── README.md
+```
+
+---
+
+# Instalación del frontend
+
+```bash
+cd frontend
+npm install
+npx expo start
+```
+
+---
+
+# Instalación del backend
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+---
+
+# Backend desplegado
+
+```txt
+https://turnosalud.onrender.com
+```
+
+---
+
+# Documentación adicional
+
+## Backend
+
+```txt
+/backend/README.md
+```
+
+## Frontend
+
+```txt
+/frontend/README.md
+```
+
+---
+
+# Consideración importante
+
+El backend utiliza el plan gratuito de Render.
+
+Si el servidor pasa un tiempo sin uso, la primera request puede tardar algunos segundos mientras el contenedor vuelve a iniciarse.
