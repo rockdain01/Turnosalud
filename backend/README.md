@@ -33,6 +33,8 @@ backend/
 │   │   └── db.js
 │   ├── data/
 │   │   └── urgenciasRM.js
+│   ├── middlewares/
+│   │   └── requireRole.js
 │   ├── models/
 │   │   ├── Urgencia.js
 │   │   ├── PacienteCola.js
@@ -44,7 +46,8 @@ backend/
 │   │   └── demo.routes.js
 │   ├── services/
 │   │   ├── seedUrgencias.js
-│   │   └── calcularEstadoUrgencia.js
+│   │   ├── calcularEstadoUrgencia.js
+│   │   └── recalcularColaUrgencia.js
 │   └── app.js
 ├── .env
 ├── package.json
@@ -233,10 +236,17 @@ Permite consultar:
 - urgencia asociada
 - hora de ingreso
 - última actualización
+- posición dinámica en la cola
 
 Ejemplo:
 
 GET https://turnosalud.onrender.com/cola/GPDMFQ
+
+Resultado esperado:
+{
+  "codigoAcceso": "GPDMFQ",
+  "posicion": 2
+}
 
 ---
 
@@ -511,15 +521,123 @@ Actualmente el backend implementa funcionalidades correspondientes a:
 
 ---
 
-## Próximos pasos sugeridos
+## Roles y permisos simulados
 
-- integración completa con frontend y mapa
-- filtros visuales por estado y tipo de centro
-- simulación dinámica de aumento de espera
-- notificaciones en tiempo real
-- avance automático de cola
-- panel administrativo para monitoreo
-- sincronización periódica automática
+El sistema actualmente implementa un sistema básico de control de acceso basado en roles para efectos de demostración y separación funcional del sistema.
+
+Los roles disponibles actualmente son:
+
+- paciente
+- personal_medico
+- jefe_turno
+- admin_hospital
+
+El sistema utiliza un middleware simple basado en headers HTTP para restringir el acceso a ciertos endpoints administrativos y operacionales.
+
+### Header utilizado
+
+```txt
+x-role
+```
+
+Ejemplo:
+
+```txt
+x-role: jefe_turno
+```
+
+---
+
+## Middleware implementado
+
+El backend utiliza un middleware llamado:
+
+```txt
+requireRole
+```
+
+Este middleware permite:
+
+- restringir acceso a endpoints críticos
+- validar permisos mínimos
+- simular separación de responsabilidades
+- demostrar control de acceso sin autenticación compleja
+
+
+---
+
+## Endpoint protegido actualmente
+
+### Ver cola completa de urgencia
+
+```txt
+GET /cola/urgencia/:urgenciaId
+```
+
+Roles permitidos:
+
+- jefe_turno
+- admin_hospital
+
+---
+
+## Respuestas de seguridad implementadas
+
+### Rol no enviado
+
+```http
+401 Unauthorized
+```
+
+Ejemplo:
+
+```json
+{
+  "error": "Rol no enviado. Debes incluir el header x-role."
+}
+```
+
+---
+
+### Rol sin permisos suficientes
+
+```http
+403 Forbidden
+```
+
+Ejemplo:
+
+```json
+{
+  "error": "No tienes permiso para realizar esta acción."
+}
+```
+
+---
+
+## Consideración importante
+
+El backend utiliza el plan gratuito de Render.
+
+Si el servidor pasa un tiempo sin uso, la primera request puede tardar algunos segundos mientras el contenedor vuelve a iniciarse.
+
+El sistema actual utiliza roles simulados orientados a demostración académica y validación funcional del MVP.
+
+Actualmente NO se implementa:
+
+- JWT
+- autenticación real
+- sesiones persistentes
+- manejo de contraseñas
+- autorización basada en usuarios reales
+
+La arquitectura fue diseñada de esta forma para mantener el enfoque en:
+
+- simulación operacional
+- lógica de urgencias
+- gestión dinámica de colas
+- monitoreo clínico
+- demostración funcional del sistema MVP
 
 ---
 
@@ -533,8 +651,12 @@ Esto reemplazará las urgencias anteriores por la nueva versión del dataset.
 
 ---
 
-## Consideración importante
+## Próximos pasos sugeridos
 
-El backend utiliza el plan gratuito de Render.
-
-Si el servidor pasa un tiempo sin uso, la primera request puede tardar algunos segundos mientras el contenedor vuelve a iniciarse.
+- integración completa con frontend y mapa
+- filtros visuales por estado y tipo de centro
+- simulación dinámica de aumento de espera
+- notificaciones en tiempo real
+- avance automático de cola
+- panel administrativo para monitoreo
+- sincronización periódica automática
