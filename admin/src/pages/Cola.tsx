@@ -1,0 +1,291 @@
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  useUrgencias,
+  useColaByUrgencia,
+  useAtenderPaciente,
+  useAumentarEspera,
+  useIngresarPaciente,
+} from '@/hooks/useUrgencias';
+import { SaturationBadge } from '@/components/ui/SaturationBadge';
+import { colors, ESTADO_LABELS } from '@/constants/theme';
+import type { NivelColapso } from '@/types';
+
+const TRIAGE_OPTIONS = [
+  { value: 1, label: 'Crítico', color: '#7C3AED' },
+  { value: 2, label: 'Muy urgente', color: '#E53935' },
+  { value: 3, label: 'Urgente', color: '#F97316' },
+  { value: 4, label: 'Menos urgente', color: '#22C55E' },
+  { value: 5, label: 'No urgente', color: '#3B82F6' },
+];
+
+export function Cola() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [motivoEspera, setMotivoEspera] = useState('');
+  const [minutosEspera, setMinutosEspera] = useState(10);
+  const [selectedTriage, setSelectedTriage] = useState<number | null>(null);
+  const [codigoGenerado, setCodigoGenerado] = useState<string | null>(null);
+
+  const urgenciaId = searchParams.get('urgenciaId') ?? '';
+  const { data: urgencias } = useUrgencias();
+  const { data: colaData, isLoading } = useColaByUrgencia(urgenciaId || null);
+  const atender = useAtenderPaciente();
+  const aumentar = useAumentarEspera();
+  const ingresar = useIngresarPaciente();
+
+  const urgenciaSelected = urgencias?.find((u) => u._id === urgenciaId);
+
+  async function handleIngresar() {
+    if (!selectedTriage || !urgenciaId) return;
+    const result = await ingresar.mutateAsync({ urgenciaId, triage: selectedTriage });
+    setCodigoGenerado(result.paciente.codigoAcceso);
+    setSelectedTriage(null);
+  }
+
+  return (
+    <div>
+      <div style={{ marginBottom: 28 }}>
+        <h1 style={{ fontSize: 24, fontWeight: 700, color: colors.textPrimary }}>Gestión de Colas</h1>
+        <p style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
+          Selecciona una urgencia para ver y gestionar su cola
+        </p>
+      </div>
+
+      <div style={{ marginBottom: 20 }}>
+        <select
+          value={urgenciaId}
+          onChange={(e) => { setSearchParams({ urgenciaId: e.target.value }); setCodigoGenerado(null); }}
+          style={{
+            padding: '10px 16px', borderRadius: 10, border: `1px solid ${colors.border}`,
+            fontSize: 14, color: colors.textPrimary, background: colors.surface,
+            minWidth: 280, cursor: 'pointer',
+          }}
+        >
+          <option value="">— Seleccionar urgencia —</option>
+          {urgencias?.map((u) => (
+            <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
+          ))}
+        </select>
+      </div>
+
+      {urgenciaId && urgenciaSelected && (
+        <div style={{ display: 'grid', gap: 20 }}>
+
+          {/* Agregar paciente */}
+          <div style={{ background: colors.surface, borderRadius: 16, padding: 24, border: `1px solid ${colors.border}` }}>
+            <h2 style={{ fontSize: 16, fontWeight: 700, color: colors.textPrimary, marginBottom: 16 }}>
+              Agregar paciente a cola
+            </h2>
+
+            {codigoGenerado ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: '16px 0' }}>
+                <div style={{ fontSize: 13, color: colors.textSecondary }}>Código generado — entregar al paciente</div>
+                <div style={{
+                  fontSize: 40, fontWeight: 800, letterSpacing: 10, color: colors.primary,
+                  background: `${colors.primary}10`, padding: '16px 32px', borderRadius: 12,
+                  border: `2px solid ${colors.primary}`,
+                }}>
+                  {codigoGenerado}
+                </div>
+                <button
+                  onClick={() => setCodigoGenerado(null)}
+                  style={{
+                    marginTop: 8, padding: '8px 20px', background: 'transparent',
+                    border: `1px solid ${colors.border}`, borderRadius: 8,
+                    cursor: 'pointer', fontSize: 13, color: colors.textSecondary,
+                  }}
+                >
+                  Agregar otro paciente
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: colors.textPrimary, marginBottom: 10 }}>
+                    Nivel de triage
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+                    {TRIAGE_OPTIONS.map((t) => {
+                      const isSelected = selectedTriage === t.value;
+                      return (
+                        <button
+                          key={t.value}
+                          onClick={() => setSelectedTriage(t.value)}
+                          style={{
+                            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+                            padding: '12px 8px', borderRadius: 10, cursor: 'pointer',
+                            border: `2px solid ${t.color}`,
+                            background: isSelected ? t.color : `${t.color}12`,
+                            transition: 'all 0.15s',
+                          }}
+                        >
+                          <span style={{ fontSize: 20, fontWeight: 800, color: isSelected ? '#fff' : t.color }}>
+                            {t.value}
+                          </span>
+                          <span style={{ fontSize: 10, fontWeight: 600, color: isSelected ? '#fff' : t.color, textAlign: 'center', lineHeight: 1.3 }}>
+                            {t.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleIngresar}
+                  disabled={!selectedTriage || ingresar.isPending}
+                  style={{
+                    padding: '12px 24px', background: colors.primary, color: colors.white,
+                    border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                    opacity: !selectedTriage || ingresar.isPending ? 0.5 : 1, alignSelf: 'flex-start',
+                  }}
+                >
+                  {ingresar.isPending ? 'Generando código...' : '+ Ingresar paciente a cola'}
+                </button>
+
+                {ingresar.isError && (
+                  <p style={{ fontSize: 13, color: colors.saturation.colapsada, margin: 0 }}>
+                    Error al ingresar paciente. Intenta nuevamente.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Controles de la cola */}
+          <div style={{
+            background: colors.surface, borderRadius: 16, padding: 20,
+            border: `1px solid ${colors.border}`, display: 'flex',
+            justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16,
+          }}>
+            <div>
+              <h2 style={{ fontSize: 18, fontWeight: 700, color: colors.textPrimary }}>{urgenciaSelected.nombre}</h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
+                <SaturationBadge nivel={urgenciaSelected.estadoActual.nivelColapso as NivelColapso} />
+                <span style={{ fontSize: 13, color: colors.textSecondary }}>
+                  {urgenciaSelected.estadoActual.pacientesEnEspera} en espera · {urgenciaSelected.estadoActual.tiempoEstimado} min
+                </span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="number"
+                value={minutosEspera}
+                onChange={(e) => setMinutosEspera(Number(e.target.value))}
+                min={1}
+                style={{ width: 70, padding: '8px 10px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14 }}
+              />
+              <input
+                value={motivoEspera}
+                onChange={(e) => setMotivoEspera(e.target.value)}
+                placeholder="Motivo del aumento..."
+                style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14, minWidth: 200 }}
+              />
+              <button
+                onClick={() => aumentar.mutate({ urgenciaId, minutos: minutosEspera, motivo: motivoEspera })}
+                disabled={aumentar.isPending}
+                style={{
+                  padding: '8px 16px', background: colors.saturation.saturada, color: colors.white,
+                  border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                  opacity: aumentar.isPending ? 0.6 : 1,
+                }}
+              >
+                ⏱️ Aumentar espera
+              </button>
+            </div>
+          </div>
+
+          {/* Tabla de pacientes */}
+          {isLoading ? (
+            <p style={{ color: colors.textSecondary }}>Cargando cola...</p>
+          ) : colaData ? (
+            <div style={{ background: colors.surface, borderRadius: 16, border: `1px solid ${colors.border}`, overflow: 'hidden' }}>
+              <div style={{ padding: '14px 20px', borderBottom: `1px solid ${colors.border}`, display: 'flex', gap: 16 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: colors.textPrimary }}>
+                  Activos: {colaData.resumen.pacientesActivos}
+                </span>
+                <span style={{ fontSize: 13, color: colors.textSecondary }}>
+                  Atendidos: {colaData.resumen.pacientesAtendidos}
+                </span>
+                <span style={{ fontSize: 13, color: colors.textSecondary }}>
+                  Total: {colaData.resumen.totalPacientesHistorico}
+                </span>
+              </div>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: colors.background }}>
+                    {['#', 'Código', 'Triage', 'Estado', 'Espera', 'Ingreso', 'Acción'].map((h) => (
+                      <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: colors.textSecondary }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...colaData.pacientesActivos]
+                    .sort((a, b) => new Date(a.horaIngreso).getTime() - new Date(b.horaIngreso).getTime())
+                    .concat(colaData.pacientesAtendidos)
+                    .map((p, i) => {
+                      const estadoColor = colors.estado[p.estado] ?? colors.textSecondary;
+                      const estadoLabel = ESTADO_LABELS[p.estado] ?? p.estado;
+                      const triageOpt = TRIAGE_OPTIONS.find((t) => t.value === p.triage);
+                      return (
+                        <tr key={p._id} style={{ borderTop: `1px solid ${colors.border}` }}>
+                          <td style={{ padding: '12px 16px', fontSize: 13, color: colors.textDisabled }}>
+                            {p.estado !== 'atendido' ? i + 1 : '—'}
+                          </td>
+                          <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 700, letterSpacing: 1, color: colors.textPrimary }}>
+                            {p.codigoAcceso}
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <span style={{
+                              display: 'inline-flex', alignItems: 'center', gap: 6,
+                              padding: '2px 10px', borderRadius: 999,
+                              background: triageOpt ? `${triageOpt.color}20` : colors.background,
+                              color: triageOpt?.color ?? colors.textSecondary,
+                              fontSize: 12, fontWeight: 600,
+                            }}>
+                              {p.triage} · {triageOpt?.label ?? '—'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <span style={{
+                              display: 'inline-block', padding: '2px 10px', borderRadius: 999,
+                              background: `${estadoColor}20`, color: estadoColor, fontSize: 12, fontWeight: 600,
+                            }}>
+                              {estadoLabel}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px', fontSize: 13, color: colors.textPrimary }}>{p.tiempoEstimado} min</td>
+                          <td style={{ padding: '12px 16px', fontSize: 12, color: colors.textSecondary }}>
+                            {new Date(p.horaIngreso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            {p.estado !== 'atendido' && (
+                              <button
+                                onClick={() => atender.mutate(p.codigoAcceso)}
+                                disabled={atender.isPending}
+                                style={{
+                                  padding: '6px 14px', background: colors.saturation.disponible, color: colors.white,
+                                  border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600,
+                                }}
+                              >
+                                ✅ Atender
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+              {colaData.pacientes.length === 0 && (
+                <div style={{ padding: 40, textAlign: 'center', color: colors.textSecondary, fontSize: 14 }}>
+                  No hay pacientes registrados
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
