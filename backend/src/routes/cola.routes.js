@@ -6,6 +6,7 @@ const calcularEstadoUrgencia = require("../services/calcularEstadoUrgencia");
 const Urgencia = require("../models/Urgencia");
 const PacienteCola = require("../models/PacienteCola");
 const Notificacion = require("../models/Notificacion");
+const recalcularColaUrgencia = require("../services/recalcularColaUrgencia");
 
 function generarCodigoAcceso() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -67,16 +68,6 @@ router.post("/ingresar", async (req, res) => {
       ultimaActualizacion: new Date(),
     });
 
-    let notificacion = null;
-
-    if (tiempoEstimado <= 5) {
-      notificacion = await Notificacion.create({
-        codigoAcceso: paciente.codigoAcceso,
-        tipo: "atencion_proxima",
-        mensaje: "Tu atención está próxima. Dirígete a la sala de espera.",
-      });
-    }
-
     const pacientesEnEspera = await PacienteCola.countDocuments({
       urgenciaId: urgencia._id,
       estado: { $in: ["en_espera", "proximo"] },
@@ -90,9 +81,27 @@ router.post("/ingresar", async (req, res) => {
     urgencia.estadoActual = nuevoEstado;
     await urgencia.save();
 
+    await recalcularColaUrgencia(
+      urgencia._id,
+      urgencia.estadoActual.personalDisponible
+    );
+
+    const pacienteActualizado = await PacienteCola.findById(paciente._id);
+
+    let notificacion = null;
+
+    if (pacienteActualizado.tiempoEstimado <= 5) {
+      notificacion = await Notificacion.create({
+        codigoAcceso: pacienteActualizado.codigoAcceso,
+        tipo: "atencion_proxima",
+        mensaje: "Tu atención está próxima. Dirígete a la sala de espera.",
+        fechaEnvio: new Date(),
+      });
+    }
+
     res.status(201).json({
       mensaje: "Paciente ingresado correctamente a la cola",
-      paciente,
+      paciente: pacienteActualizado,
       estadoUrgencia: urgencia.estadoActual,
       notificacion,
     });
@@ -307,6 +316,11 @@ router.put("/:codigoAcceso/atender", async (req, res) => {
 
     await urgencia.save();
 
+    await recalcularColaUrgencia(
+      paciente.urgenciaId,
+      urgencia.estadoActual.personalDisponible
+    );
+    
     res.json({
       mensaje: "Paciente atendido correctamente",
       paciente,
@@ -343,11 +357,27 @@ router.get("/urgencia/:urgenciaId", async (req, res) => {
           paciente.estado === "en_espera" || paciente.estado === "proximo"
       )
       .sort((a, b) => {
+        const prioridadEstado = {
+          proximo: 0,
+          en_espera: 1,
+        };
+
+        const estadoA = prioridadEstado[a.estado] ?? 99;
+        const estadoB = prioridadEstado[b.estado] ?? 99;
+
+        if (estadoA !== estadoB) {
+          return estadoA - estadoB;
+        }
+
         if (a.triage !== b.triage) {
           return a.triage - b.triage;
         }
 
-        return a.tiempoEstimado - b.tiempoEstimado;
+        if (a.tiempoEstimado !== b.tiempoEstimado) {
+          return a.tiempoEstimado - b.tiempoEstimado;
+        }
+
+        return new Date(a.horaIngreso) - new Date(b.horaIngreso);
       });
 
     const pacientesAtendidos = pacientes.filter(
@@ -367,7 +397,7 @@ router.get("/urgencia/:urgenciaId", async (req, res) => {
         pacientesAtendidos: pacientesAtendidos.length,
       },
       criterioOrden:
-        "Pacientes activos ordenados por triage ascendente y luego por menor tiempo estimado.",
+        "Pacientes activos ordenados por estado de atención, triage, menor tiempo estimado y hora de ingreso.",
       pacientesActivos,
       pacientesAtendidos,
       pacientes,
