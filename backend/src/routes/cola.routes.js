@@ -7,6 +7,7 @@ const Urgencia = require("../models/Urgencia");
 const PacienteCola = require("../models/PacienteCola");
 const Notificacion = require("../models/Notificacion");
 const recalcularColaUrgencia = require("../services/recalcularColaUrgencia");
+const requireRole = require("../middlewares/requireRole");
 
 function generarCodigoAcceso() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -353,80 +354,84 @@ router.put("/:codigoAcceso/atender", async (req, res) => {
   }
 });
 
-router.get("/urgencia/:urgenciaId", async (req, res) => {
-  try {
-    const { urgenciaId } = req.params;
+router.get(
+  "/urgencia/:urgenciaId",
+  requireRole("jefe_turno", "admin_hospital"),
+  async (req, res) => {
+    try {
+      const { urgenciaId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
-      return res.status(400).json({ error: "ID de urgencia inválido" });
-    }
+      if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
+        return res.status(400).json({ error: "ID de urgencia inválido" });
+      }
 
-    const urgencia = await Urgencia.findById(urgenciaId);
+      const urgencia = await Urgencia.findById(urgenciaId);
 
-    if (!urgencia) {
-      return res.status(404).json({ error: "Urgencia no encontrada" });
-    }
+      if (!urgencia) {
+        return res.status(404).json({ error: "Urgencia no encontrada" });
+      }
 
-    const pacientes = await PacienteCola.find({ urgenciaId });
+      const pacientes = await PacienteCola.find({ urgenciaId });
 
-    const pacientesActivos = pacientes
-      .filter(
-        (paciente) =>
-          paciente.estado === "en_espera" || paciente.estado === "proximo"
-      )
-      .sort((a, b) => {
-        const prioridadEstado = {
-          proximo: 0,
-          en_espera: 1,
-        };
+      const pacientesActivos = pacientes
+        .filter(
+          (paciente) =>
+            paciente.estado === "en_espera" || paciente.estado === "proximo"
+        )
+        .sort((a, b) => {
+          const prioridadEstado = {
+            proximo: 0,
+            en_espera: 1,
+          };
 
-        const estadoA = prioridadEstado[a.estado] ?? 99;
-        const estadoB = prioridadEstado[b.estado] ?? 99;
+          const estadoA = prioridadEstado[a.estado] ?? 99;
+          const estadoB = prioridadEstado[b.estado] ?? 99;
 
-        if (estadoA !== estadoB) {
-          return estadoA - estadoB;
-        }
+          if (estadoA !== estadoB) {
+            return estadoA - estadoB;
+          }
 
-        if (a.triage !== b.triage) {
-          return a.triage - b.triage;
-        }
+          if (a.triage !== b.triage) {
+            return a.triage - b.triage;
+          }
 
-        if (a.tiempoEstimado !== b.tiempoEstimado) {
-          return a.tiempoEstimado - b.tiempoEstimado;
-        }
+          if (a.tiempoEstimado !== b.tiempoEstimado) {
+            return a.tiempoEstimado - b.tiempoEstimado;
+          }
 
-        return new Date(a.horaIngreso) - new Date(b.horaIngreso);
+          return new Date(a.horaIngreso) - new Date(b.horaIngreso);
+        });
+
+      const pacientesAtendidos = pacientes.filter(
+        (paciente) => paciente.estado === "atendido"
+      );
+
+      res.json({
+        urgencia: {
+          id: urgencia._id,
+          nombre: urgencia.nombre,
+          comuna: urgencia.comuna,
+          estadoActual: urgencia.estadoActual,
+        },
+        resumen: {
+          totalPacientesHistorico: pacientes.length,
+          pacientesActivos: pacientesActivos.length,
+          pacientesAtendidos: pacientesAtendidos.length,
+        },
+        criterioOrden:
+          "Pacientes activos ordenados por estado de atención, triage, menor tiempo estimado y hora de ingreso.",
+        pacientesActivos,
+        pacientesAtendidos,
+        pacientes,
       });
-
-    const pacientesAtendidos = pacientes.filter(
-      (paciente) => paciente.estado === "atendido"
-    );
-
-    res.json({
-      urgencia: {
-        id: urgencia._id,
-        nombre: urgencia.nombre,
-        comuna: urgencia.comuna,
-        estadoActual: urgencia.estadoActual,
-      },
-      resumen: {
-        totalPacientesHistorico: pacientes.length,
-        pacientesActivos: pacientesActivos.length,
-        pacientesAtendidos: pacientesAtendidos.length,
-      },
-      criterioOrden:
-        "Pacientes activos ordenados por estado de atención, triage, menor tiempo estimado y hora de ingreso.",
-      pacientesActivos,
-      pacientesAtendidos,
-      pacientes,
-    });
-  } catch (error) {
-    console.error("Error obteniendo pacientes de urgencia:", error);
-    res.status(500).json({
-      error: "Error obteniendo pacientes de urgencia",
-    });
+    } catch (error) {
+      console.error("Error obteniendo pacientes de urgencia:", error);
+      res.status(500).json({
+        error: "Error obteniendo pacientes de urgencia",
+      });
+    }
   }
-});
+);
 router.post("/urgencia/:urgenciaId/mensaje-masivo", async (req, res) => {
   try {
     const { urgenciaId } = req.params;
