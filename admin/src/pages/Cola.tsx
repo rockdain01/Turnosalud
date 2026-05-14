@@ -221,7 +221,10 @@ export function Cola() {
                 </thead>
                 <tbody>
                   {[...colaData.pacientesActivos]
-                    .sort((a, b) => new Date(a.horaIngreso).getTime() - new Date(b.horaIngreso).getTime())
+                    .sort((a, b) => {
+                      if (a.triage !== b.triage) return a.triage - b.triage;
+                      return new Date(a.horaIngreso).getTime() - new Date(b.horaIngreso).getTime();
+                    })
                     .concat(colaData.pacientesAtendidos)
                     .map((p, i) => {
                       const estadoColor = colors.estado[p.estado] ?? colors.textSecondary;
