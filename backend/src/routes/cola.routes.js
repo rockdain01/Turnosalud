@@ -198,7 +198,7 @@ router.put("/:codigoAcceso/actualizar", async (req, res) => {
 router.put("/:urgenciaId/aumentar-espera", async (req, res) => {
   try {
     const { urgenciaId } = req.params;
-    const { minutos } = req.body;
+    const { minutos, motivo } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
       return res.status(400).json({ error: "ID de urgencia inválido" });
@@ -212,16 +212,45 @@ router.put("/:urgenciaId/aumentar-espera", async (req, res) => {
 
     const aumento = minutos || 10;
 
-    await PacienteCola.updateMany(
-      {
-        urgenciaId,
-        estado: { $in: ["en_espera", "proximo"] },
-      },
-      {
-        $inc: { tiempoEstimado: aumento },
-        $set: { ultimaActualizacion: new Date() },
+    const pacientes = await PacienteCola.find({
+      urgenciaId,
+      estado: { $in: ["en_espera", "proximo"] },
+    });
+
+    const notificacionesCreadas = [];
+
+    for (const paciente of pacientes) {
+      const tiempoAnterior = paciente.tiempoEstimado;
+      const nuevoTiempo = tiempoAnterior + aumento;
+
+      paciente.tiempoEstimado = nuevoTiempo;
+      paciente.ultimaActualizacion = new Date();
+
+      await paciente.save();
+
+      if (aumento > 20) {
+        const hace15Minutos = new Date(Date.now() - 15 * 60 * 1000);
+
+        const notificacionReciente = await Notificacion.findOne({
+          codigoAcceso: paciente.codigoAcceso,
+          tipo: "aumento_espera",
+          fechaEnvio: { $gte: hace15Minutos },
+        });
+
+        if (!notificacionReciente) {
+          const notificacion = await Notificacion.create({
+            codigoAcceso: paciente.codigoAcceso,
+            tipo: "aumento_espera",
+            mensaje: `Tu tiempo estimado aumentó de ${tiempoAnterior} a ${nuevoTiempo} minutos. Motivo: ${
+              motivo || "alta demanda en la urgencia"
+            }.`,
+            fechaEnvio: new Date(),
+          });
+
+          notificacionesCreadas.push(notificacion);
+        }
       }
-    );
+    }
 
     const pacientesActualizados = await PacienteCola.find({
       urgenciaId,
@@ -232,11 +261,15 @@ router.put("/:urgenciaId/aumentar-espera", async (req, res) => {
       mensaje: "Tiempo de espera aumentado por saturación",
       aumentoMinutos: aumento,
       pacientesAfectados: pacientesActualizados.length,
+      notificacionesCreadas: notificacionesCreadas.length,
       pacientes: pacientesActualizados,
     });
   } catch (error) {
     console.error("Error aumentando tiempo de espera:", error);
-    res.status(500).json({ error: "Error aumentando tiempo de espera" });
+
+    res.status(500).json({
+      error: "Error aumentando tiempo de espera",
+    });
   }
 });
 
