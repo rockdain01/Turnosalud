@@ -2,6 +2,8 @@ import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
+import { useRouter } from 'expo-router';
+import { SearchOverlay } from '@/components/map/SearchOverlay';
 
 const API_URL = 'https://turnosalud.onrender.com/urgencias';
 
@@ -35,6 +37,7 @@ function HospitalMarker({ estado }: { estado: string }) {
 }
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [urgencias, setUrgencias] = useState<Urgencia[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -116,12 +119,15 @@ export default function HomeScreen() {
               }}
               title={hospital.nombre}
               description={`Estado: ${hospital.estadoActual.nivelColapso} | Espera: ${hospital.estadoActual.tiempoEstimado} min`}
+              onCalloutPress={() => router.push(`/urgencia/${hospital._id}`)}
             >
               <HospitalMarker estado={hospital.estadoActual.nivelColapso} />
             </Marker>
           ))}
         </MapView>
       )}
+
+      <SearchOverlay />
 
       {errorMsg && (
         <View style={styles.errorBanner}>
