@@ -337,10 +337,18 @@ router.get("/urgencia/:urgenciaId", async (req, res) => {
 
     const pacientes = await PacienteCola.find({ urgenciaId });
 
-    const pacientesActivos = pacientes.filter(
-      (paciente) =>
-        paciente.estado === "en_espera" || paciente.estado === "proximo"
-    );
+    const pacientesActivos = pacientes
+      .filter(
+        (paciente) =>
+          paciente.estado === "en_espera" || paciente.estado === "proximo"
+      )
+      .sort((a, b) => {
+        if (a.triage !== b.triage) {
+          return a.triage - b.triage;
+        }
+
+        return a.tiempoEstimado - b.tiempoEstimado;
+      });
 
     const pacientesAtendidos = pacientes.filter(
       (paciente) => paciente.estado === "atendido"
@@ -358,6 +366,8 @@ router.get("/urgencia/:urgenciaId", async (req, res) => {
         pacientesActivos: pacientesActivos.length,
         pacientesAtendidos: pacientesAtendidos.length,
       },
+      criterioOrden:
+        "Pacientes activos ordenados por triage ascendente y luego por menor tiempo estimado.",
       pacientesActivos,
       pacientesAtendidos,
       pacientes,
@@ -366,6 +376,56 @@ router.get("/urgencia/:urgenciaId", async (req, res) => {
     console.error("Error obteniendo pacientes de urgencia:", error);
     res.status(500).json({
       error: "Error obteniendo pacientes de urgencia",
+    });
+  }
+});
+router.post("/urgencia/:urgenciaId/mensaje-masivo", async (req, res) => {
+  try {
+    const { urgenciaId } = req.params;
+    const { mensaje, tipo } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
+      return res.status(400).json({ error: "ID de urgencia inválido" });
+    }
+
+    if (!mensaje || mensaje.trim() === "") {
+      return res.status(400).json({
+        error: "Debe ingresar un mensaje válido",
+      });
+    }
+
+    const urgencia = await Urgencia.findById(urgenciaId);
+
+    if (!urgencia) {
+      return res.status(404).json({ error: "Urgencia no encontrada" });
+    }
+
+    const pacientesActivos = await PacienteCola.find({
+      urgenciaId,
+      estado: { $in: ["en_espera", "proximo"] },
+    });
+
+    const notificaciones = pacientesActivos.map((paciente) => ({
+      codigoAcceso: paciente.codigoAcceso,
+      tipo: tipo || "info",
+      mensaje,
+      fechaEnvio: new Date(),
+    }));
+
+    if (notificaciones.length > 0) {
+      await Notificacion.insertMany(notificaciones);
+    }
+
+    res.json({
+      mensaje: "Mensaje masivo enviado correctamente",
+      urgencia: urgencia.nombre,
+      pacientesNotificados: notificaciones.length,
+      contenido: mensaje,
+    });
+  } catch (error) {
+    console.error("Error enviando mensaje masivo:", error);
+    res.status(500).json({
+      error: "Error enviando mensaje masivo",
     });
   }
 });

@@ -270,6 +270,30 @@ atendido
 
 ---
 
+#### Aumentar tiempo de espera por saturación
+
+PUT https://turnosalud.onrender.com/cola/:urgenciaId/aumentar-espera
+
+Permite aumentar el tiempo estimado de todos los pacientes activos de una urgencia.
+
+#### Body esperado
+
+```json
+{
+  "minutos": 25,
+  "motivo": "alta demanda en la urgencia"
+}
+```
+
+Este endpoint:
+
+- aumenta automáticamente los tiempos estimados
+- actualiza la última modificación de cada paciente
+- puede generar notificaciones automáticas de aumento de espera
+- evita repetir notificaciones dentro de una ventana de 15 minutos
+
+---
+
 ### NOTIFICACIONES
 
 #### Obtener notificaciones
@@ -289,19 +313,40 @@ GET https://turnosalud.onrender.com/notificaciones/GPDMFQ
 Actualmente el sistema soporta:
 
 - atencion_proxima
-- aumento_espera (preparado para futuras etapas)
+- aumento_espera
 - info
 
 ---
 
 #### Generación automática de notificaciones
 
-El sistema genera automáticamente una notificación cuando:
+El sistema genera automáticamente notificaciones cuando:
 
 - un paciente entra directamente con tiempo estimado <= 5 minutos
 - un paciente reduce su tiempo estimado a <= 5 minutos durante las actualizaciones
+- el tiempo estimado aumenta considerablemente por saturación de la urgencia
 
-Esto permite simular avisos de atención próxima sin necesidad de autenticación o cuentas de usuario.
+Tipos actualmente implementados:
+
+```txt
+atencion_proxima
+aumento_espera
+info
+```
+
+Las notificaciones de aumento de espera se generan automáticamente cuando:
+
+- el aumento supera los 20 minutos
+- el paciente sigue activo en la cola
+- no existe otra notificación reciente dentro de los últimos 15 minutos
+
+Ejemplo:
+
+```txt
+Tu tiempo estimado aumentó de 20 a 45 minutos.
+```
+
+Esto permite simular avisos dinámicos relacionados tanto al avance como a la saturación de la atención.
 
 ---
 
