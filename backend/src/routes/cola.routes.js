@@ -121,7 +121,25 @@ router.get("/:codigoAcceso", async (req, res) => {
       return res.status(404).json({ error: "Código de acceso no encontrado" });
     }
 
-    res.json(paciente);
+    const pacientesActivos = await PacienteCola.find({
+      urgenciaId: paciente.urgenciaId._id,
+      estado: { $in: ["proximo", "en_espera"] },
+    }).sort({
+      estado: 1,
+      triage: 1,
+      tiempoEstimado: 1,
+      horaIngreso: 1,
+    });
+
+    const posicion =
+      pacientesActivos.findIndex(
+        (p) => p.codigoAcceso === paciente.codigoAcceso
+      ) + 1;
+
+    res.json({
+      ...paciente.toObject(),
+      posicion,
+    });
   } catch (error) {
     console.error("Error obteniendo estado de espera:", error);
     res.status(500).json({ error: "Error obteniendo estado de espera" });
