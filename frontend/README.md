@@ -1,314 +1,166 @@
 # Frontend TurnoSalud
 
-Frontend móvil de **TurnoSalud**, desarrollado con Expo y React Native. Su objetivo es permitir que el paciente visualice urgencias en un mapa, revise su nivel de colapso e ingrese a una cola de atención.
+App móvil para pacientes. Desarrollada con Expo + React Native. Permite ver urgencias en un mapa, consultar el estado de colapso de cada una e ingresar un código de acceso para seguir el turno en cola.
 
 ---
 
-## Rol del frontend móvil
+## Tecnologías
 
-Este frontend está pensado para el **paciente**.
-
-El paciente puede:
-
-- ver urgencias en el mapa
-- revisar el estado de colapso de cada urgencia
-- consultar tiempo estimado de espera
-- ingresar a una cola de atención
-- recibir un código de seguimiento
-- consultar su estado de atención
-- ver notificaciones asociadas a su código
-
-El paciente no debe poder:
-
-- resetear la demo
-- atender pacientes
-- modificar tiempos de espera
-- ver todas las colas administrativas
-- cambiar estados de hospitales
-
-Esas acciones corresponden al panel web administrativo o a herramientas de prueba.
+| Herramienta | Versión |
+|---|---|
+| Expo SDK | ~54 |
+| React Native | 0.81.5 |
+| TypeScript | ~5.9 |
+| Expo Router | ~6 (file-based routing) |
+| TanStack React Query | ^5 |
+| Zustand | ^5 |
+| react-native-maps | 1.20.1 |
+| expo-location | ~19 |
+| AsyncStorage | ^3 |
 
 ---
 
-## Tecnologías utilizadas
-
-- Expo
-- React Native
-- TypeScript
-- react-native-maps
-- expo-location
-
----
-
-## Instalación
-
-Dentro de la carpeta `frontend`:
+## Instalación y ejecución
 
 ```bash
+cd frontend
 npm install
-```
-
----
-
-## Ejecutar aplicación
-
-```bash
 npx expo start
 ```
 
-Luego abrir con:
-
-- Expo Go en celular
-- emulador Android
-- simulador iOS
-- navegador, si aplica
+Abre con Expo Go en celular, emulador Android o simulador iOS.
 
 ---
 
-## API utilizada
+## Estructura de pantallas
 
-El frontend consume el backend desplegado en Render:
+La app usa Expo Router con dos tabs y una ruta de detalle:
 
-```txt
-https://turnosalud.onrender.com
 ```
-
-Endpoint principal del mapa:
-
-```txt
-GET https://turnosalud.onrender.com/urgencias
+app/
+├── _layout.tsx          ← root layout: QueryClientProvider + NotificationWatcher
+├── (tabs)/
+│   ├── index.tsx        ← tab "Mapa"
+│   └── explore.tsx      ← tab "Mi turno"
+└── urgencia/[id].tsx    ← detalle de urgencia (stack modal)
 ```
 
 ---
 
-## Flujo principal del paciente
+## Tab "Mapa" — `(tabs)/index.tsx`
 
-```txt
-Paciente abre aplicación
-↓
-Visualiza mapa de urgencias
-↓
-Toca una urgencia
-↓
-Ve detalle del centro médico
-↓
-Decide ingresar a cola
-↓
-Backend genera código de seguimiento
-↓
-App guarda o muestra el código
-↓
-Paciente revisa su estado de espera
-↓
-Paciente recibe notificaciones de atención próxima
+Muestra un `MapView` centrado en Santiago.
+
+- Llama `GET /urgencias` al montar (fetch directo, una sola carga).
+- Pinta un marcador circular por cada urgencia, coloreado según nivel de colapso:
+
 ```
+disponible → verde  (#22c55e)
+saturada   → naranjo (#f97316)
+colapsada  → rojo   (#ef4444)
+```
+
+- Si el usuario concede permisos de ubicación, agrega un marcador azul en su posición.
+- Al presionar el callout de un marcador navega a `/urgencia/:id`.
+- Muestra un `SearchOverlay` encima del mapa.
 
 ---
 
-## Pantallas recomendadas
+## Tab "Mi turno" — `(tabs)/explore.tsx`
 
-### 1. Mapa de urgencias
+Dos estados posibles:
 
-Debe consumir:
+### Sin código activo
 
-```txt
-GET /urgencias
-```
+Muestra formulario para ingresar el código de acceso (6 caracteres, en mayúsculas). Al confirmar:
 
-Debe mostrar:
+1. Llama `GET /cola/:codigoAcceso` para validar.
+2. Si existe, guarda el tracking en Zustand + AsyncStorage.
+3. Redirige al estado con turno activo.
 
-- nombre del centro
-- marcador geográfico
-- color según estado de colapso
-- ubicación del usuario, si existe permiso
+El código lo entrega el personal de admisión al asignar triage, no se genera desde la app.
 
-Estados visuales sugeridos:
+### Con código activo
 
-```txt
-disponible → verde
-saturada → naranjo
-colapsada → rojo
-```
+- Muestra nombre y comuna de la urgencia.
+- Tarjeta `QueueStatusCard` con estado, posición en cola y tiempo estimado.
+- Lista de notificaciones (DB + notificaciones locales sintéticas).
+- Pull-to-refresh manual + polling automático cada 15 segundos.
+- Botón "Limpiar" disponible cuando el estado es `atendido`.
 
 ---
 
-### 2. Detalle de urgencia
+## Detalle de urgencia — `urgencia/[id].tsx`
 
-Al tocar una urgencia, se debe mostrar:
+Accesible desde el mapa al tocar el callout de un marcador.
 
-- nombre
-- dirección
-- comuna
-- estado actual
-- pacientes en espera
-- tiempo estimado
-- personal disponible
+Muestra:
+- Nombre, dirección, comuna y badge de saturación.
+- Grid de stats: tiempo estimado, pacientes en cola, personal disponible, capacidad base.
+- Aviso explicando que el código lo entrega el personal de admisión.
+- Botón "Ver mi turno activo" si ya hay un tracking guardado.
 
 ---
 
-### 3. Ingreso a cola
+## Polling y caché
 
-Desde el detalle de una urgencia, el usuario puede ingresar a la cola.
+Intervalos definidos en `constants/api.ts`:
 
-Endpoint:
+| Recurso | Intervalo |
+|---|---|
+| `/urgencias` | 30 segundos |
+| `/cola/:codigo` | 15 segundos |
+| `/notificaciones/:codigo` | 20 segundos |
 
-```txt
-POST /cola/ingresar
-```
+El mapa no usa React Query — carga urgencias una sola vez al montar.
 
-Body esperado:
+---
 
-```json
+## Notificaciones — `NotificationWatcher`
+
+Componente invisible montado en el root layout. Observa dos cosas:
+
+1. **Notificaciones de base de datos**: detecta nuevas entradas de tipo `atencion_proxima` o `aumento_espera` y las muestra como popup.
+2. **Cambio en `tiempoEstimado`**: si el tiempo sube respecto al poll anterior, genera una notificación sintética local con la diferencia de minutos.
+
+Los popups se muestran de a uno, en cola FIFO.
+
+---
+
+## Estado global — `store/trackingStore.ts`
+
+Zustand store con persistencia en AsyncStorage (clave `@turnosalud_tracking`).
+
+Campos del tracking:
+```ts
 {
-  "urgenciaId": "ID_DE_URGENCIA",
-  "triage": 3
+  codigoAcceso: string
+  urgencia: { _id, nombre, comuna, direccion }
+  triage: number
+  horaIngreso: string
 }
 ```
 
-Respuesta esperada:
-
-- datos del paciente
-- código de acceso
-- estado inicial
-- tiempo estimado
-- notificación, si corresponde
+Se carga desde AsyncStorage al iniciar la app (`loadFromStorage` en `_layout.tsx`).
 
 ---
 
-### 4. Código de seguimiento
+## Cliente HTTP — `services/apiClient.ts`
 
-Después de ingresar a cola, la app debe mostrar claramente:
+Wrapper sobre `fetch` con base URL `https://turnosalud.onrender.com`.
 
-```txt
-Tu código de seguimiento: ABC123
-```
-
-Recomendado:
-
-- guardar código localmente
-- permitir copiar código
-- redirigir a pantalla de seguimiento
+- Lanza `ApiError` con status HTTP si la respuesta no es ok.
+- Métodos: `get`, `post`, `put`, `delete`.
+- Usado por `services/cola.ts`, `services/urgencias.ts`, `services/notificaciones.ts`.
 
 ---
 
-### 5. Seguimiento de paciente
+## Consideración: backend en Render
 
-Endpoint:
-
-```txt
-GET /cola/:codigoAcceso
-```
-
-Debe mostrar:
-
-- estado del paciente
-- tiempo estimado
-- urgencia asociada
-- última actualización
-
-Estados posibles:
-
-```txt
-en_espera
-proximo
-atendido
-```
-
----
-
-### 6. Notificaciones
-
-Endpoint:
-
-```txt
-GET /notificaciones/:codigoAcceso
-```
-
-Debe mostrar avisos asociados al paciente.
-
-Ejemplo:
-
-```txt
-Tu atención está próxima. Dirígete a la sala de espera.
-```
-
----
-
-## Refresco automático
-
-El mapa debe actualizar periódicamente sus datos para reflejar cambios del backend.
-
-Recomendación:
-
-```txt
-cada 5 a 10 segundos
-```
-
-Esto permite que se vean cambios como:
-
-- aumento de saturación
-- disminución de colapso
-- cambios de color
-- variación del tiempo estimado
-
----
-
-## Manejo de carga y errores
-
-La app debe considerar:
-
-- backend de Render dormido
-- carga inicial lenta
-- error de conexión
-- lista vacía de urgencias
-- código de paciente inexistente
-- permisos de ubicación denegados
-
-Mensaje sugerido:
-
-```txt
-Cargando información del sistema...
-```
-
-o:
-
-```txt
-No se pudo conectar con el backend. Intenta nuevamente.
-```
+El backend usa plan gratuito. Si estuvo inactivo, la primera petición puede tardar varios segundos mientras el servidor se levanta.
 
 ---
 
 ## Separación de roles
 
-El frontend móvil corresponde al rol paciente.
-
-Las acciones administrativas deben realizarse desde un panel web separado.
-
-### Paciente
-
-Usa:
-
-```txt
-GET /urgencias
-POST /cola/ingresar
-GET /cola/:codigoAcceso
-GET /notificaciones/:codigoAcceso
-```
-
-### Admin
-
-Debe usar un panel web para:
-
-```txt
-GET /cola/urgencia/:urgenciaId
-PUT /cola/:codigoAcceso/atender
-POST /demo/reset
-```
-
----
-
-## Consideración importante
-
-El backend está desplegado en Render con plan gratuito.
-
-Si el servidor pasa un tiempo sin uso, la primera carga puede tardar algunos segundos mientras el servicio vuelve a iniciarse.
+Esta app es solo para pacientes. Las acciones administrativas (atender paciente, ver cola completa de una urgencia, reset de demo) no están expuestas en esta interfaz. Esas acciones se hacen desde el panel web.
