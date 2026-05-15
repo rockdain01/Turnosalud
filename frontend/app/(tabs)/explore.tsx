@@ -44,9 +44,10 @@ export default function InfoScreen() {
 
   const position = (() => {
     if (!paciente || !colaData) return null;
-    const activos = [...colaData.pacientesActivos].sort(
-      (a, b) => new Date(a.horaIngreso).getTime() - new Date(b.horaIngreso).getTime(),
-    );
+    const activos = [...colaData.pacientesActivos].sort((a, b) => {
+      if (a.triage !== b.triage) return a.triage - b.triage;
+      return new Date(a.horaIngreso).getTime() - new Date(b.horaIngreso).getTime();
+    });
     const idx = activos.findIndex((p) => p.codigoAcceso === paciente.codigoAcceso);
     return idx === -1 ? null : idx + 1;
   })();
