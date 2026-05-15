@@ -11,6 +11,15 @@ import { SaturationBadge } from '@/components/ui/SaturationBadge';
 import { colors, ESTADO_LABELS } from '@/constants/theme';
 import type { NivelColapso } from '@/types';
 
+const MOTIVOS_PREDETERMINADOS = [
+  'Alta demanda de pacientes',
+  'Ingreso de paciente grave',
+  'Falta de personal disponible',
+  'Saturación de urgencias',
+  'Emergencia médica en curso',
+  'Otro motivo...',
+];
+
 const TRIAGE_OPTIONS = [
   { value: 1, label: 'Crítico', color: '#7C3AED' },
   { value: 2, label: 'Muy urgente', color: '#E53935' },
@@ -22,6 +31,7 @@ const TRIAGE_OPTIONS = [
 export function Cola() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [motivoEspera, setMotivoEspera] = useState('');
+  const [motivoCustom, setMotivoCustom] = useState(false);
   const [minutosEspera, setMinutosEspera] = useState(10);
   const [selectedTriage, setSelectedTriage] = useState<number | null>(null);
   const [codigoGenerado, setCodigoGenerado] = useState<string | null>(null);
@@ -175,12 +185,34 @@ export function Cola() {
                 min={1}
                 style={{ width: 70, padding: '8px 10px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14 }}
               />
-              <input
-                value={motivoEspera}
-                onChange={(e) => setMotivoEspera(e.target.value)}
-                placeholder="Motivo del aumento..."
-                style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14, minWidth: 200 }}
-              />
+              <select
+                value={motivoCustom ? '__custom__' : motivoEspera}
+                onChange={(e) => {
+                  if (e.target.value === '__custom__') {
+                    setMotivoCustom(true);
+                    setMotivoEspera('');
+                  } else {
+                    setMotivoCustom(false);
+                    setMotivoEspera(e.target.value);
+                  }
+                }}
+                style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14, minWidth: 200, color: colors.textPrimary, background: colors.surface }}
+              >
+                <option value="">Seleccionar motivo...</option>
+                {MOTIVOS_PREDETERMINADOS.map((m) => (
+                  <option key={m} value={m === 'Otro motivo...' ? '__custom__' : m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+              {motivoCustom && (
+                <input
+                  value={motivoEspera}
+                  onChange={(e) => setMotivoEspera(e.target.value)}
+                  placeholder="Describe el motivo..."
+                  style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14, minWidth: 200 }}
+                />
+              )}
               <button
                 onClick={() => aumentar.mutate({ urgenciaId, minutos: minutosEspera, motivo: motivoEspera })}
                 disabled={aumentar.isPending}
