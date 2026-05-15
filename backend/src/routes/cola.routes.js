@@ -91,7 +91,7 @@ router.post("/ingresar", async (req, res) => {
 
     let notificacion = null;
 
-    if (pacienteActualizado.tiempoEstimado <= 5) {
+    if (pacienteActualizado.tiempoEstimado <= 15) {
       notificacion = await Notificacion.create({
         codigoAcceso: pacienteActualizado.codigoAcceso,
         tipo: "atencion_proxima",
@@ -193,7 +193,7 @@ router.put("/:codigoAcceso/actualizar", async (req, res) => {
 
     let notificacion = null;
 
-    if (nuevoTiempo <= 5) {
+    if (nuevoTiempo <= 15) {
       const notificacionExistente = await Notificacion.findOne({
         codigoAcceso,
         tipo: "atencion_proxima",
