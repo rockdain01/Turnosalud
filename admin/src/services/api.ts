@@ -1,5 +1,5 @@
 import { API_BASE_URL, ENDPOINTS } from '@/constants/api';
-import type { Urgencia, PacienteCola, UrgenciaColaResumen } from '@/types';
+import type { PacienteCola, Urgencia, UrgenciaColaResumen } from '@/types';
 
 class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -10,13 +10,23 @@ class ApiError extends Error {
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-role': 'admin',
+      ...options?.headers,
+    },
     ...options,
   });
+
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new ApiError(res.status, (body as { error?: string }).error ?? res.statusText);
+
+    throw new ApiError(
+      res.status,
+      (body as { error?: string }).error ?? res.statusText
+    );
   }
+
   return res.json() as Promise<T>;
 }
 
