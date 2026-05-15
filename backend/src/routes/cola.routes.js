@@ -252,6 +252,7 @@ router.put("/:urgenciaId/aumentar-espera", async (req, res) => {
       const nuevoTiempo = tiempoAnterior + aumento;
 
       paciente.tiempoEstimado = nuevoTiempo;
+      paciente.estado = nuevoTiempo <= 15 ? "proximo" : "en_espera";
       paciente.ultimaActualizacion = new Date();
 
       await paciente.save();
