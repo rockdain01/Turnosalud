@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius, Spacing, Typography, ESTADO_LABELS, TRIAGE_LABELS } from '@/constants/theme';
+import { Colors, ESTADO_LABELS, Radius, Spacing, TRIAGE_LABELS, Typography } from '@/constants/theme';
 import type { PacienteCola } from '@/types/cola';
+import { StyleSheet, Text, View } from 'react-native';
 
 interface QueueStatusCardProps {
   paciente: PacienteCola;
@@ -29,13 +29,18 @@ export function QueueStatusCard({ paciente, position, totalEnEspera }: QueueStat
         <>
           {position != null && (
             <View style={styles.positionSection}>
-              <Text style={styles.positionLabel}>Posición en cola</Text>
-              <View style={styles.positionRow}>
-                <Text style={styles.positionValue}>{position}</Text>
-                {totalEnEspera != null && (
-                  <Text style={styles.positionTotal}>/ {totalEnEspera}</Text>
-                )}
-              </View>
+              <Text style={styles.positionLabel}>
+                {position === 1 ? 'Eres el próximo' : 'Pacientes antes que tú'}
+              </Text>
+              {position > 1 && (
+                <View style={styles.positionRow}>
+                  <Text style={styles.positionValue}>{position - 1}</Text>
+                  {totalEnEspera != null && (
+                    <Text style={styles.positionTotal}>de {totalEnEspera - 1}</Text>
+                  )}
+                </View>
+              )}
+              <Text style={styles.positionSubLabel}>Posición #{position} en cola</Text>
             </View>
           )}
           <View style={styles.timerSection}>
@@ -141,6 +146,11 @@ const styles = StyleSheet.create({
     ...Typography.h3,
     color: Colors.textSecondary,
     marginBottom: 6,
+  },
+  positionSubLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 4,
   },
   timerSection: {
     alignItems: 'center',
