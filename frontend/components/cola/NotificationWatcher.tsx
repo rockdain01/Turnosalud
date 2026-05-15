@@ -27,6 +27,7 @@ export function NotificationWatcher() {
   const seenIds       = useRef<Set<string>>(new Set());
   const isFirstLoad   = useRef(true);
   const prevTiempo    = useRef<number | null>(null);
+  const prevEstado    = useRef<string | null>(null);
 
   const [pending, setPending] = useState<Notificacion[]>([]);
   const [current, setCurrent] = useState<Notificacion | null>(null);
@@ -36,6 +37,7 @@ export function NotificationWatcher() {
     seenIds.current   = new Set();
     isFirstLoad.current = true;
     prevTiempo.current  = null;
+    prevEstado.current  = null;
     setPending([]);
     setCurrent(null);
   }, [tracking?.codigoAcceso]);
@@ -58,6 +60,26 @@ export function NotificationWatcher() {
     unseen.forEach((n) => seenIds.current.add(n._id));
     enqueue(unseen);
   }, [notificaciones]);
+
+  // Vigila transición de estado → 'proximo'
+  useEffect(() => {
+    if (!paciente) return;
+
+    const prev = prevEstado.current;
+    const curr = paciente.estado;
+
+    if (prev !== 'proximo' && curr === 'proximo') {
+      const notif = makeSyntheticNotif(
+        'atencion_proxima',
+        `Tu atención está próxima. Tiempo estimado: ${paciente.tiempoEstimado} min. Dirígete a la sala de espera.`,
+      );
+      seenIds.current.add(notif._id);
+      addLocalNotification(notif);
+      enqueue([notif]);
+    }
+
+    prevEstado.current = curr;
+  }, [paciente?.estado]);
 
   // Vigila cambio en tiempoEstimado — genera notif sintética cuando sube
   useEffect(() => {

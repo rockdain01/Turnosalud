@@ -1,3 +1,14 @@
+import { NotificacionItem } from '@/components/cola/NotificacionItem';
+import { QueueStatusCard } from '@/components/cola/QueueStatusCard';
+import { SkeletonCard } from '@/components/ui/SkeletonCard';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { useColaByUrgencia, usePacienteCola } from '@/hooks/useCola';
+import { useNotificaciones } from '@/hooks/useNotificaciones';
+import { colaService } from '@/services/cola';
+import { useTrackingStore } from '@/store/trackingStore';
+import type { Urgencia } from '@/types/urgencia';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,17 +19,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { useTrackingStore } from '@/store/trackingStore';
-import { usePacienteCola, useColaByUrgencia } from '@/hooks/useCola';
-import { useNotificaciones } from '@/hooks/useNotificaciones';
-import { colaService } from '@/services/cola';
-import { QueueStatusCard } from '@/components/cola/QueueStatusCard';
-import { NotificacionItem } from '@/components/cola/NotificacionItem';
-import { SkeletonCard } from '@/components/ui/SkeletonCard';
-import type { Urgencia } from '@/types/urgencia';
 
 export default function InfoScreen() {
   const router = useRouter();
