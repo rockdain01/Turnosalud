@@ -39,7 +39,14 @@
           }
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#E53935"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
