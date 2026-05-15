@@ -12,7 +12,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
       'Content-Type': 'application/json',
-      'x-role': 'admin',
+      'x-role': 'admin_hospital',
       ...options?.headers,
     },
     ...options,
