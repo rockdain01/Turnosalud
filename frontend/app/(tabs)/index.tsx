@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useRouter } from 'expo-router';
 import { SearchOverlay } from '@/components/map/SearchOverlay';
@@ -26,7 +26,15 @@ const colorPorEstado: Record<string, string> = {
   disponible: '#22c55e',
   saturada: '#f97316',
   colapsada: '#ef4444',
+  sin_informacion: '#6b7280',
 };
+
+const NIVELES_COLAPSO = [
+  { key: 'disponible', label: 'Disponible', color: '#22c55e' },
+  { key: 'saturada', label: 'Saturada', color: '#f97316' },
+  { key: 'colapsada', label: 'Colapsada', color: '#ef4444' },
+  { key: 'sin_informacion', label: 'Sin info', color: '#6b7280' },
+] as const;
 
 function HospitalMarker({ estado }: { estado: string }) {
   return (
@@ -42,6 +50,7 @@ export default function HomeScreen() {
   const [urgencias, setUrgencias] = useState<Urgencia[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [filtros, setFiltros] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     async function cargarDatos() {
@@ -77,6 +86,19 @@ export default function HomeScreen() {
     cargarDatos();
   }, []);
 
+  function toggleFiltro(nivel: string) {
+    setFiltros((prev) => {
+      const next = new Set(prev);
+      if (next.has(nivel)) next.delete(nivel);
+      else next.add(nivel);
+      return next;
+    });
+  }
+
+  const urgenciasFiltradas = filtros.size === 0
+    ? urgencias
+    : urgencias.filter((u) => filtros.has(u.estadoActual.nivelColapso));
+
   const region = {
     latitude: -33.47,
     longitude: -70.64,
@@ -110,7 +132,7 @@ export default function HomeScreen() {
             />
           )}
 
-          {urgencias.map((hospital) => (
+          {urgenciasFiltradas.map((hospital) => (
             <Marker
               key={hospital._id}
               coordinate={{
@@ -126,6 +148,26 @@ export default function HomeScreen() {
           ))}
         </MapView>
       )}
+
+      <View style={styles.filterBar}>
+        {NIVELES_COLAPSO.map((n) => {
+          const active = filtros.has(n.key);
+          return (
+            <TouchableOpacity
+              key={n.key}
+              onPress={() => toggleFiltro(n.key)}
+              style={[
+                styles.filterPill,
+                { borderColor: n.color, backgroundColor: active ? n.color : 'rgba(255,255,255,0.9)' },
+              ]}
+            >
+              <Text style={[styles.filterPillText, { color: active ? '#fff' : n.color }]}>
+                {n.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
       <SearchOverlay />
 
@@ -181,5 +223,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: 'white',
     fontWeight: 'bold',
+  },
+  filterBar: {
+    position: 'absolute',
+    top: 108,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 3,
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
