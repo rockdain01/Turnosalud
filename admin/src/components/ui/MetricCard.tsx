@@ -1,9 +1,10 @@
+import { ReactNode } from 'react';
 import { colors } from '@/constants/theme';
 
 interface MetricCardProps {
   label: string;
   value: string | number;
-  icon: string;
+  icon: ReactNode;
   accent?: string;
   sub?: string;
 }
@@ -17,7 +18,7 @@ export function MetricCard({ label, value, icon, accent = colors.primary, sub }:
     }}>
       <div style={{
         width: 48, height: 48, borderRadius: 12, background: `${accent}15`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
       }}>
         {icon}
       </div>
