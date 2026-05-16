@@ -30,7 +30,7 @@ export function QueueStatusCard({ paciente, position, totalEnEspera }: QueueStat
           {position != null && (
             <View style={styles.positionSection}>
               <Text style={styles.positionLabel}>
-                {position === 1 ? 'Eres el próximo' : 'Pacientes antes que tú'}
+                {position === 1 ? 'Es el próximo' : 'Pacientes antes de usted'}
               </Text>
               {position > 1 && (
                 <View style={styles.positionRow}>
@@ -55,7 +55,7 @@ export function QueueStatusCard({ paciente, position, totalEnEspera }: QueueStat
 
       {paciente.estado === 'atendido' && (
         <View style={styles.atendidoSection}>
-          <Text style={styles.atendidoEmoji}>✅</Text>
+          <Text style={styles.atendidoEmoji}></Text>
           <Text style={styles.atendidoText}>Ya fuiste atendido</Text>
         </View>
       )}
