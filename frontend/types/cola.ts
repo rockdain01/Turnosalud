@@ -11,6 +11,8 @@ export interface PacienteCola {
   tiempoEstimado: number;
   estado: EstadoPaciente;
   ultimaActualizacion: string;
+  posicionEnCola: number | null;
+  totalEnCola: number | null;
 }
 
 export interface IngresarColaPayload {
