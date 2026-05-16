@@ -1,18 +1,20 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import type { Notificacion } from '@/types/notificacion';
+
+const CAMPANA = require('@/assets/images/icons8-campana-30.png');
 
 interface NotificationPopupProps {
   notificacion: Notificacion | null;
   onDismiss: () => void;
 }
 
-const TIPO_CONFIG = {
-  aumento_espera:  { icon: '⚠️', title: 'Tiempo de espera aumentado', accent: Colors.saturation.saturada },
-  atencion_proxima:{ icon: '🔔', title: '¡Tu atención está próxima!',  accent: Colors.primary },
-  info:            { icon: 'ℹ️', title: 'Información',                 accent: Colors.textSecondary },
-} as const;
+const TIPO_CONFIG: Record<string, { icon?: string; imageSource?: ImageSourcePropType; title: string; accent: string }> = {
+  aumento_espera:   { icon: '⚠️',          title: 'Tiempo de espera aumentado', accent: Colors.saturation.saturada },
+  atencion_proxima: { imageSource: CAMPANA, title: '¡Tu atención está próxima!', accent: Colors.primary },
+  info:             { icon: 'ℹ️',          title: 'Información',                accent: Colors.textSecondary },
+};
 
 export function NotificationPopup({ notificacion, onDismiss }: NotificationPopupProps) {
   const translateY = useRef(new Animated.Value(-140)).current;
@@ -51,7 +53,10 @@ export function NotificationPopup({ notificacion, onDismiss }: NotificationPopup
     >
       <View style={[styles.accentBar, { backgroundColor: config.accent }]} />
       <View style={styles.content}>
-        <Text style={styles.icon}>{config.icon}</Text>
+        {config.imageSource
+          ? <Image source={config.imageSource} style={styles.iconImg} />
+          : <Text style={styles.icon}>{config.icon}</Text>
+        }
         <View style={styles.textBlock}>
           <Text style={styles.title}>{config.title}</Text>
           <Text style={styles.mensaje}>{notificacion.mensaje}</Text>
@@ -88,6 +93,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   icon:      { fontSize: 24, marginTop: 2 },
+  iconImg:   { width: 24, height: 24, marginTop: 2 },
   textBlock: { flex: 1, gap: 4 },
   title:     { ...Typography.bodyBold, color: Colors.textPrimary },
   mensaje:   { ...Typography.caption, color: Colors.textSecondary, lineHeight: 18 },

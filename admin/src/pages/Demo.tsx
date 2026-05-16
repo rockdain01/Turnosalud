@@ -1,9 +1,8 @@
-import { useState } from 'react';
-import { useDemoReset } from '@/hooks/useUrgencias';
-import { useUrgencias } from '@/hooks/useUrgencias';
 import { SaturationBadge } from '@/components/ui/SaturationBadge';
 import { colors } from '@/constants/theme';
+import { useDemoReset, useUrgencias } from '@/hooks/useUrgencias';
 import type { NivelColapso } from '@/types';
+import { useState } from 'react';
 
 export function Demo() {
   const [confirmed, setConfirmed] = useState(false);
@@ -40,7 +39,7 @@ export function Demo() {
                 border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
               }}
             >
-              🔄 Reiniciar demo
+              Reiniciar demo
             </button>
           ) : (
             <div style={{ display: 'flex', gap: 12 }}>
@@ -53,7 +52,7 @@ export function Demo() {
                   opacity: reset.isPending ? 0.6 : 1,
                 }}
               >
-                {reset.isPending ? 'Reiniciando...' : '⚠️ Confirmar reinicio'}
+                {reset.isPending ? 'Reiniciando...' : 'Confirmar reinicio'}
               </button>
               <button
                 onClick={() => setConfirmed(false)}
@@ -68,7 +67,7 @@ export function Demo() {
           )}
           {reset.isSuccess && (
             <p style={{ marginTop: 12, fontSize: 13, color: colors.saturation.disponible, fontWeight: 600 }}>
-              ✅ Demo reiniciada correctamente
+               Demo reiniciada correctamente
             </p>
           )}
         </div>

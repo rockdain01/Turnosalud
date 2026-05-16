@@ -1,15 +1,15 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import {
-  useUrgencias,
-  useColaByUrgencia,
-  useAtenderPaciente,
-  useAumentarEspera,
-  useIngresarPaciente,
-} from '@/hooks/useUrgencias';
 import { SaturationBadge } from '@/components/ui/SaturationBadge';
 import { colors, ESTADO_LABELS } from '@/constants/theme';
+import {
+  useAtenderPaciente,
+  useAumentarEspera,
+  useColaByUrgencia,
+  useIngresarPaciente,
+  useUrgencias,
+} from '@/hooks/useUrgencias';
 import type { NivelColapso } from '@/types';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 const MOTIVOS_PREDETERMINADOS = [
   'Alta demanda de pacientes',
@@ -222,7 +222,7 @@ export function Cola() {
                   opacity: aumentar.isPending ? 0.6 : 1,
                 }}
               >
-                ⏱️ Aumentar espera
+                Aumentar espera
               </button>
             </div>
           </div>
@@ -303,7 +303,7 @@ export function Cola() {
                                   border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600,
                                 }}
                               >
-                                ✅ Atender
+                                 Atender
                               </button>
                             )}
                           </td>

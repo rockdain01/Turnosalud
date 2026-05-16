@@ -2,7 +2,7 @@ import { NotificacionItem } from '@/components/cola/NotificacionItem';
 import { QueueStatusCard } from '@/components/cola/QueueStatusCard';
 import { SkeletonCard } from '@/components/ui/SkeletonCard';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { useColaByUrgencia, usePacienteCola } from '@/hooks/useCola';
+import { usePacienteCola } from '@/hooks/useCola';
 import { useNotificaciones } from '@/hooks/useNotificaciones';
 import { colaService } from '@/services/cola';
 import { useTrackingStore } from '@/store/trackingStore';
@@ -39,18 +39,7 @@ export default function InfoScreen() {
     isRefetching,
   } = usePacienteCola(tracking?.codigoAcceso ?? null);
 
-  const { data: colaData } = useColaByUrgencia(tracking?.urgencia._id ?? null);
   const { data: notificaciones } = useNotificaciones(tracking?.codigoAcceso ?? null);
-
-  const position = (() => {
-    if (!paciente || !colaData) return null;
-    const activos = [...colaData.pacientesActivos].sort((a, b) => {
-      if (a.triage !== b.triage) return a.triage - b.triage;
-      return new Date(a.horaIngreso).getTime() - new Date(b.horaIngreso).getTime();
-    });
-    const idx = activos.findIndex((p) => p.codigoAcceso === paciente.codigoAcceso);
-    return idx === -1 ? null : idx + 1;
-  })();
 
   async function handleEntrarConCodigo() {
     const trimmed = codigo.trim().toUpperCase();
@@ -167,8 +156,8 @@ export default function InfoScreen() {
         ) : paciente ? (
           <QueueStatusCard
             paciente={paciente}
-            position={position}
-            totalEnEspera={colaData?.resumen.pacientesActivos ?? null}
+            position={paciente.posicionEnCola}
+            totalEnEspera={paciente.totalEnCola}
           />
         ) : null}
 

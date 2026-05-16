@@ -2,10 +2,10 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { colors } from '@/constants/theme';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: '📊' },
-  { to: '/urgencias', label: 'Urgencias', icon: '🏥' },
-  { to: '/cola', label: 'Colas', icon: '👥' },
-  { to: '/demo', label: 'Demo', icon: '🔄' },
+  { to: '/', label: 'Dashboard', icon: '/icons/icons8-tablero-48.png' },
+  { to: '/urgencias', label: 'Urgencias', icon: '/icons/icons8-hospital-50.png' },
+  { to: '/cola', label: 'Colas', icon: '/icons/icons8-salud-48.png' },
+  { to: '/demo', label: 'Demo', icon: '/icons/icons8-panel-de-control-100.png' },
 ];
 
 export function AppLayout() {
@@ -20,8 +20,10 @@ export function AppLayout() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{
               width: 36, height: 36, borderRadius: 10, background: colors.primary,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18,
-            }}>🏥</span>
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <img src="/icons/icons8-cuidado-de-la-salud-64.png" width={22} height={22} alt="" style={{ filter: 'brightness(0) invert(1)' }} />
+            </span>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, color: colors.textPrimary }}>TurnoSalud</div>
               <div style={{ fontSize: 11, color: colors.textSecondary }}>Panel Admin</div>
@@ -44,7 +46,7 @@ export function AppLayout() {
                 transition: 'all 0.15s',
               })}
             >
-              <span style={{ fontSize: 17 }}>{icon}</span>
+              <img src={icon} width={20} height={20} alt="" />
               {label}
             </NavLink>
           ))}

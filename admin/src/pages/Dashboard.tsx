@@ -1,7 +1,7 @@
-import { useUrgencias } from '@/hooks/useUrgencias';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { SaturationBadge } from '@/components/ui/SaturationBadge';
 import { colors } from '@/constants/theme';
+import { useUrgencias } from '@/hooks/useUrgencias';
 import { Link } from 'react-router-dom';
 
 export function Dashboard() {
@@ -40,12 +40,12 @@ export function Dashboard() {
       ) : stats ? (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 32 }}>
-            <MetricCard icon="🏥" label="Urgencias totales" value={stats.total} />
-            <MetricCard icon="✅" label="Disponibles" value={stats.disponibles} accent={colors.saturation.disponible} />
-            <MetricCard icon="⚠️" label="Saturadas" value={stats.saturadas} accent={colors.saturation.saturada} />
-            <MetricCard icon="🔴" label="Colapsadas" value={stats.colapsadas} accent={colors.saturation.colapsada} />
-            <MetricCard icon="👥" label="Pacientes en espera" value={stats.totalPacientes} />
-            <MetricCard icon="⏱️" label="Espera promedio" value={`${stats.avgEspera} min`} />
+            <MetricCard icon={<img src="/icons/icons8-hospital-50.png" width={28} height={28} alt="" />} label="Urgencias totales" value={stats.total} />
+            <MetricCard icon={<img src="/icons/icons8-salud-48.png" width={28} height={28} alt="" />} label="Disponibles" value={stats.disponibles} accent={colors.saturation.disponible} />
+            <MetricCard icon={<img src="/icons/icons8-cuidado-de-la-salud-64.png" width={28} height={28} alt="" />} label="Saturadas" value={stats.saturadas} accent={colors.saturation.saturada} />
+            <MetricCard icon={<img src="/icons/icons8-cuidado-de-la-salud-64.png" width={28} height={28} alt="" />} label="Colapsadas" value={stats.colapsadas} accent={colors.saturation.colapsada} />
+            <MetricCard icon={<img src="/icons/icons8-salud-48.png" width={28} height={28} alt="" />} label="Pacientes en espera" value={stats.totalPacientes} />
+            <MetricCard icon={<img src="/icons/icons8-tablero-48.png" width={28} height={28} alt="" />} label="Espera promedio" value={`${stats.avgEspera} min`} />
           </div>
 
           <div style={{ background: colors.surface, borderRadius: 16, border: `1px solid ${colors.border}`, overflow: 'hidden' }}>
