@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   FlatList,
+  Image,
   Keyboard,
   Pressable,
   StyleSheet,
@@ -8,6 +9,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
+const BUSQUEDA = require('@/assets/images/icons8-busqueda-50.png');
 import { useRouter } from 'expo-router';
 import { useUrgencias } from '@/hooks/useUrgencias';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
@@ -66,7 +69,7 @@ export function SearchOverlay() {
 
       <View style={styles.container}>
         <View style={[styles.inputRow, focused && styles.inputRowFocused]}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Image source={BUSQUEDA} style={styles.searchIcon} />
           <TextInput
             ref={inputRef}
             style={styles.input}
@@ -158,7 +161,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 0,
     shadowOpacity: 0.08,
   },
-  searchIcon: { fontSize: 16 },
+  searchIcon: { width: 16, height: 16 },
   input: {
     flex: 1,
     ...Typography.body,
