@@ -1,7 +1,7 @@
-import { useUrgencias } from '@/hooks/useUrgencias';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { SaturationBadge } from '@/components/ui/SaturationBadge';
 import { colors } from '@/constants/theme';
+import { useUrgencias } from '@/hooks/useUrgencias';
 import { Link } from 'react-router-dom';
 
 export function Dashboard() {
@@ -41,7 +41,7 @@ export function Dashboard() {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 32 }}>
             <MetricCard icon="🏥" label="Urgencias totales" value={stats.total} />
-            <MetricCard icon="✅" label="Disponibles" value={stats.disponibles} accent={colors.saturation.disponible} />
+            <MetricCard icon="" label="Disponibles" value={stats.disponibles} accent={colors.saturation.disponible} />
             <MetricCard icon="⚠️" label="Saturadas" value={stats.saturadas} accent={colors.saturation.saturada} />
             <MetricCard icon="🔴" label="Colapsadas" value={stats.colapsadas} accent={colors.saturation.colapsada} />
             <MetricCard icon="👥" label="Pacientes en espera" value={stats.totalPacientes} />
