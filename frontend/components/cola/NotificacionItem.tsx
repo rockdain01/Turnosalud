@@ -1,9 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import type { Notificacion } from '@/types/notificacion';
 
+const CAMPANA = require('@/assets/images/icons8-campana-30.png');
+
 const TIPO_ICONS: Record<string, string> = {
-  atencion_proxima: '🔔',
   aumento_espera: '⚠️',
   info: 'ℹ️',
 };
@@ -13,12 +14,15 @@ interface NotificacionItemProps {
 }
 
 export function NotificacionItem({ notificacion }: NotificacionItemProps) {
-  const icon = TIPO_ICONS[notificacion.tipo] ?? '📢';
   const isImportant = notificacion.tipo === 'atencion_proxima';
+  const emojiIcon = TIPO_ICONS[notificacion.tipo] ?? '📢';
 
   return (
     <View style={[styles.item, isImportant && styles.itemImportant]}>
-      <Text style={styles.icon}>{icon}</Text>
+      {isImportant
+        ? <Image source={CAMPANA} style={styles.iconImg} />
+        : <Text style={styles.icon}>{emojiIcon}</Text>
+      }
       <View style={styles.content}>
         <Text style={styles.mensaje}>{notificacion.mensaje}</Text>
         <Text style={styles.fecha}>
@@ -49,6 +53,11 @@ const styles = StyleSheet.create({
   },
   icon: {
     fontSize: 20,
+    marginTop: 2,
+  },
+  iconImg: {
+    width: 20,
+    height: 20,
     marginTop: 2,
   },
   content: {

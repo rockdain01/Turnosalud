@@ -1,12 +1,13 @@
 import { Tabs } from 'expo-router';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { useTrackingStore } from '@/store/trackingStore';
 import { usePacienteCola } from '@/hooks/useCola';
+import { Ionicons } from '@expo/vector-icons';
 
 function MapIcon({ focused }: { focused: boolean }) {
   return (
-    <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.5 }}>🗺️</Text>
+    <Ionicons name="map" size={24} color={focused ? Colors.primary : Colors.textSecondary} />
   );
 }
 
@@ -17,7 +18,7 @@ function InfoIcon({ focused }: { focused: boolean }) {
 
   return (
     <View>
-      <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.5 }}>🏥</Text>
+      <Ionicons name="medical" size={24} color={focused ? Colors.primary : Colors.textSecondary} />
       {hasActive && <View style={styles.badge} />}
     </View>
   );
