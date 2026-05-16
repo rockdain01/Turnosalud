@@ -222,7 +222,7 @@ export function Cola() {
                   opacity: aumentar.isPending ? 0.6 : 1,
                 }}
               >
-                ⏱️ Aumentar espera
+                Aumentar espera
               </button>
             </div>
           </div>

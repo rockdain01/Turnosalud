@@ -39,7 +39,7 @@ export function Demo() {
                 border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
               }}
             >
-              🔄 Reiniciar demo
+              Reiniciar demo
             </button>
           ) : (
             <div style={{ display: 'flex', gap: 12 }}>
@@ -52,7 +52,7 @@ export function Demo() {
                   opacity: reset.isPending ? 0.6 : 1,
                 }}
               >
-                {reset.isPending ? 'Reiniciando...' : '⚠️ Confirmar reinicio'}
+                {reset.isPending ? 'Reiniciando...' : 'Confirmar reinicio'}
               </button>
               <button
                 onClick={() => setConfirmed(false)}
