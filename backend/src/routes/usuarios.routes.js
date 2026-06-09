@@ -6,6 +6,7 @@ const Usuario = require("../models/Usuario");
 const AuditoriaLog = require("../models/AuditoriaLog");
 const { verificarToken, requireRolJWT } = require("../middlewares/authJWT");
 
+
 // ─── LOGIN ────────────────────────────────────────────────────────────────────
 
 // POST /usuarios/login

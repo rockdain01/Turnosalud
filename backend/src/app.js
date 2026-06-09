@@ -63,6 +63,15 @@ app.get("/health", async (req, res) => {
     });
   }
 });
+const mongoose = require("mongoose");
+
+app.get("/debug-db", (req, res) => {
+  res.json({
+    dbName: mongoose.connection.name,
+    host: mongoose.connection.host,
+    readyState: mongoose.connection.readyState,
+  });
+});
 
 // ── Inicialización del servidor ───────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;

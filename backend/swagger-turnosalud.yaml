@@ -8,11 +8,11 @@ info:
 
     ## Autenticación
 
-    El sistema usa **dos mecanismos de autenticación** según el módulo:
+    El sistema usa **JWT** en todos los endpoints protegidos.
 
     ### 1. JWT — `Authorization: Bearer <token>` (módulo de Usuarios)
     Los endpoints de `/usuarios` requieren un token JWT obtenido mediante `POST /usuarios/login`.
-    El token tiene una validez de **8 horas** y contiene `id`, `rol` y `email` del usuario.
+    El token tiene una validez de **8 horas** y contiene `id`, `rol`, `email` y `urgenciaAsignada` del usuario.
 
     ### 2. Header `x-role` (módulo de Cola — rutas internas)
     El endpoint `GET /cola/urgencia/:urgenciaId` y rutas de HU usan el middleware `requireRole` que lee directamente
@@ -22,12 +22,12 @@ info:
 
     ## Roles disponibles y permisos
 
-    | Rol | Puede ver | Restricción |
-    |-----|-----------|-------------|
+    | Rol | Acceso | Restricción |
+    |-----|--------|-------------|
     | `paciente` | Solo su propio estado en cola (por código de acceso) | Sin acceso a datos de otros pacientes |
-    | `personal_medico` | Cola de **su urgencia asignada** | No puede ver otras urgencias |
-    | `jefe_turno` | Cola completa de **su urgencia asignada** | No puede ver otras urgencias |
-    | `admin_hospital` | Todas las urgencias y usuarios | Sin restricción por hospital |
+    | `personal_medico` | Puede atender pacientes de **su urgencia asignada** | No puede operar otras urgencias |
+    | `jefe_turno` | Cola completa y gestión de **su urgencia asignada** | No puede operar otras urgencias |
+    | `admin_hospital` | Todas las urgencias, usuarios y reportes | Sin restricción por hospital |
   version: "1.0.0"
   contact:
     name: TurnoSalud
@@ -51,6 +51,10 @@ tags:
     description: Autenticación y gestión de usuarios (requiere JWT)
   - name: Privacidad
     description: Política de privacidad del sistema
+  - name: Reportes
+    description: Reportes históricos de atención (solo admin_hospital)
+  - name: Personal
+    description: Gestión de turnos del personal médico
   - name: Demo
     description: Endpoints para reiniciar datos de demostración
   - name: Auditoría
@@ -485,15 +489,14 @@ paths:
   /cola/{codigoAcceso}/atender:
     put:
       tags: [Cola]
-      summary: 🚧 Marcar paciente como atendido
+      summary: Marcar paciente como atendido
       description: |
+        **Requiere rol:** `personal_medico`, `jefe_turno` o `admin_hospital`.
         Cambia el estado del paciente a `atendido` y pone su tiempo estimado en 0.
         Recalcula el estado de la urgencia y la cola completa.
-
-        > 🚧 **Control de acceso pendiente:** no requiere autenticación. Cualquiera con el
-        > código de acceso puede marcar a un paciente como atendido.
-        > Debería requerir JWT con rol `personal_medico` o superior, y verificar que el paciente
-        > pertenezca a la urgencia asignada al usuario.
+        `personal_medico` y `jefe_turno` solo pueden atender pacientes de su urgencia asignada.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: "#/components/parameters/codigoAcceso"
       responses:
@@ -519,14 +522,14 @@ paths:
   /cola/{urgenciaId}/aumentar-espera:
     put:
       tags: [Cola]
-      summary: 🚧 Aumentar tiempo de espera masivamente
+      summary: Aumentar tiempo de espera masivamente
       description: |
+        **Requiere rol:** `jefe_turno` o `admin_hospital`.
         Aumenta el tiempo estimado de todos los pacientes activos de una urgencia.
         Si el aumento es > 20 minutos, envía notificaciones de tipo `aumento_espera` (máximo una cada 15 minutos por paciente).
-
-        > 🚧 **Control de acceso por hospital pendiente:** no valida que el usuario tenga asignada
-        > esta urgencia. Se recomienda proteger con JWT y verificar `urgenciaAsignada` antes de producción.
-        > Roles que deberían tener acceso: `jefe_turno` (solo su urgencia), `admin_hospital` (todas).
+        `jefe_turno` solo puede operar sobre su urgencia asignada.
+      security:
+        - BearerAuth: []
       parameters:
         - name: urgenciaId
           in: path
@@ -569,23 +572,15 @@ paths:
   /cola/urgencia/{urgenciaId}:
     get:
       tags: [Cola]
-      summary: 🚧 Ver cola completa de una urgencia
+      summary: Ver cola completa de una urgencia
       description: |
+        **Requiere rol:** `jefe_turno` o `admin_hospital`.
         Lista todos los pacientes de una urgencia (activos e histórico).
-
-        **Autenticación:** header `x-role` (middleware `requireRole`).
-        Roles permitidos: `jefe_turno`, `admin_hospital`.
-
-        > ⚠️ Este endpoint **no usa JWT**. El rol se declara directamente en el header `x-role`
-        > sin verificación criptográfica. Se recomienda migrarlo a `BearerAuth` antes de producción.
-
-        > 🚧 **Control de acceso por hospital pendiente:** actualmente un `jefe_turno` puede consultar
-        > la cola de cualquier urgencia. Se debe validar que el `urgenciaId` del request coincida con
-        > el `urgenciaAsignada` del usuario autenticado. El `admin_hospital` no tiene esta restricción.
+        `jefe_turno` solo puede consultar la cola de su urgencia asignada.
 
         Los pacientes activos están ordenados por: estado → triage → tiempo estimado → hora de ingreso.
       security:
-        - XRoleAuth: []
+        - BearerAuth: []
       parameters:
         - name: urgenciaId
           in: path
@@ -594,14 +589,6 @@ paths:
           schema:
             type: string
             example: "6650a1b2c3d4e5f6a7b8c9d0"
-        - name: x-role
-          in: header
-          required: true
-          description: Rol del usuario que realiza la petición. Valores aceptados — `jefe_turno`, `admin_hospital`.
-          schema:
-            type: string
-            enum: [jefe_turno, admin_hospital]
-            example: "jefe_turno"
       responses:
         "200":
           description: Cola de la urgencia
