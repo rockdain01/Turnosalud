@@ -18,6 +18,7 @@ const app = express();
 // Middlewares
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // ── Rutas existentes ──────────────────────────────────────────────────────────
 app.use("/urgencias", require("./routes/urgencias.routes"));
@@ -27,6 +28,7 @@ app.use("/demo", require("./routes/demo.routes"));
 
 // ── HU-15: Rutas de usuarios y autenticación ──────────────────────────────────
 app.use("/usuarios", require("./routes/usuarios.routes"));
+
 
 // ── HU-16: Política de privacidad ─────────────────────────────────────────────
 app.use("/privacidad", require("./routes/privacidad.routes"));
