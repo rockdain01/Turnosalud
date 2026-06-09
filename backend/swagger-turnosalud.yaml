@@ -3,14 +3,22 @@ info:
   title: TurnoSalud API
   description: |
     API REST para el sistema TurnoSalud — gestión de colas de espera en urgencias hospitalarias de la Región Metropolitana (Chile).
+    
+    Incluye endpoints unificados para la base del sistema y los módulos HU-17 a HU-21 (rutas mapa, panel comparativo, estado manual, reportes históricos y turnos personal).
 
     ## Autenticación
 
     El sistema usa **JWT** en todos los endpoints protegidos.
 
-    ### JWT — `Authorization: Bearer <token>`
-    Obtenido mediante `POST /usuarios/login`. Válido por **8 horas**.
-    El payload contiene `id`, `rol`, `email` y `urgenciaAsignada` del usuario.
+    ### 1. JWT — `Authorization: Bearer <token>` (módulo de Usuarios)
+    Los endpoints de `/usuarios` requieren un token JWT obtenido mediante `POST /usuarios/login`.
+    El token tiene una validez de **8 horas** y contiene `id`, `rol`, `email` y `urgenciaAsignada` del usuario.
+
+    ### 2. Header `x-role` (módulo de Cola — rutas internas)
+    El endpoint `GET /cola/urgencia/:urgenciaId` y rutas de HU usan el middleware `requireRole` que lee directamente
+    el header `x-role` sin verificar firma JWT.
+    > ⚠️ **Nota de seguridad:** este mecanismo no valida criptográficamente el rol declarado.
+    > Se recomienda reemplazarlo por JWT antes de pasar a producción.
 
     ## Roles disponibles y permisos
 
@@ -51,6 +59,11 @@ tags:
     description: Endpoints para reiniciar datos de demostración
   - name: Auditoría
     description: Logs de auditoría (solo admin_hospital)
+  - name: HU-17 Rutas
+  - name: HU-18 Panel Admin
+  - name: HU-19 Estado Manual
+  - name: HU-20 Reportes
+  - name: HU-21 Turnos Personal
 
 paths:
 
@@ -146,88 +159,231 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /urgencias/{hospitalId}/panel:
-    get:
-      tags: [Urgencias]
-      summary: Panel comparativo de la red
+  /urgencias/{id}/ruta-solicitada:
+    post:
+      summary: "[HU-17] Registrar solicitud de ruta (analítica)"
       description: |
-        **Requiere rol:** `admin_hospital`.
-        Retorna las métricas del hospital indicado comparadas con el promedio de toda la red de urgencias.
-      security:
-        - BearerAuth: []
+        Fire-and-forget. Frontend llama después de abrir la app de mapas.
+        Permite medir cuántos pacientes usan la función de navegación.
+        No bloquea el flujo del usuario.
+      tags: [HU-17 Rutas]
       parameters:
-        - name: hospitalId
-          in: path
+        - $ref: '#/components/parameters/urgenciaId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plataforma:
+                  type: string
+                  enum: [ios, android, web]
+      responses:
+        '204':
+          description: Registrado, sin contenido
+        '400':
+          description: ID inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /urgencias/{id}/panel:
+    get:
+      summary: "[HU-18] Panel comparativo admin hospital"
+      description: |
+        Retorna métricas propias de la urgencia más el promedio de la red.
+        Requiere rol `admin_hospital`.
+        Datos actualizados en tiempo real (sin recarga).
+      tags: [HU-18 Panel Admin]
+      parameters:
+        - $ref: '#/components/parameters/urgenciaId'
+        - name: x-role
+          in: header
           required: true
-          description: ID del hospital (MongoDB ObjectId)
           schema:
             type: string
-            example: "6650a1b2c3d4e5f6a7b8c9d0"
+            enum: [admin_hospital]
       responses:
-        "200":
-          description: Panel comparativo obtenido correctamente
+        '200':
+          description: Panel con métricas propias y comparación de red
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PanelRedResponse"
-        "401":
-          $ref: "#/components/responses/NoAutenticado"
-        "403":
-          $ref: "#/components/responses/SinPermiso"
-        "404":
-          description: Hospital no encontrado
+                type: object
+                properties:
+                  urgencia:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      nombre:
+                        type: string
+                      estadoActual:
+                        $ref: '#/components/schemas/EstadoUrgencia'
+                  metricas:
+                    type: object
+                    properties:
+                      pacientesEnEspera:
+                        type: integer
+                      tiempoPromedioEspera:
+                        type: integer
+                      nivelOcupacion:
+                        type: number
+                        format: float
+                  promedioRed:
+                    type: object
+                    properties:
+                      pacientesEnEspera:
+                        type: number
+                        format: float
+                      tiempoPromedioEspera:
+                        type: number
+                        format: float
+                      nivelOcupacion:
+                        type: number
+                        format: float
+                  totalUrgenciasRed:
+                    type: integer
+                  ultimaActualizacion:
+                    type: string
+                    format: date-time
+        '401':
+          description: Header x-role ausente
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Error obteniendo panel
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Rol no autorizado
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /urgencias/{id}/estado:
     patch:
-      tags: [Urgencias]
-      summary: Actualizar estado de urgencia manualmente
+      summary: "[HU-19] Actualizar estado de capacidad manualmente"
       description: |
-        **Requiere rol:** `admin_hospital`.
-        Cambia el nivel de colapso de una urgencia de forma manual, con una vigencia en minutos.
-        Pasada la vigencia, el sistema retoma el cálculo automático.
-      security:
-        - BearerAuth: []
+        Admin hospital sobreescribe el estado calculado.
+        Sistema registra auditoría (quién, cuándo, desde→hacia qué estado).
+        `vigenciaMinutos` define cuánto dura el override; pasado ese tiempo
+        se retoma el cálculo automático.
+        Requiere rol `admin_hospital`.
+      tags: [HU-19 Estado Manual]
       parameters:
-        - $ref: "#/components/parameters/urgenciaId"
+        - $ref: '#/components/parameters/urgenciaId'
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_hospital]
+        - name: x-admin-id
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Identificador del administrador que realiza el cambio
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ActualizarCapacidadRequest"
+              type: object
+              required: [nuevoEstado]
+              properties:
+                nuevoEstado:
+                  type: string
+                  enum: [disponible, saturada, colapsada, sin_informacion]
+                vigenciaMinutos:
+                  type: integer
+                  default: 60
+                  description: Tiempo antes de retomar cálculo automático
       responses:
-        "200":
-          description: Estado actualizado manualmente
+        '200':
+          description: Estado actualizado + registro de auditoría
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ActualizarCapacidadResponse"
-        "401":
-          $ref: "#/components/responses/NoAutenticado"
-        "403":
-          $ref: "#/components/responses/SinPermiso"
-        "404":
+                type: object
+                properties:
+                  mensaje:
+                    type: string
+                  estadoActual:
+                    $ref: '#/components/schemas/EstadoUrgencia'
+                  auditoria:
+                    $ref: '#/components/schemas/AuditoriaEntrada'
+                  vigenciaHasta:
+                    type: string
+                    format: date-time
+        '400':
+          description: Body inválido o ID inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Header ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Rol no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
           description: Urgencia no encontrada
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Error actualizando estado
+                $ref: '#/components/schemas/Error'
+
+  /urgencias/{id}/estado/historial:
+    get:
+      summary: "[HU-19] Historial de cambios manuales de estado"
+      description: |
+        Lista auditoría de overrides manuales.
+        Útil para revisar quién cambió qué y cuándo.
+        Requiere rol `admin_hospital` o `admin_sistema`.
+      tags: [HU-19 Estado Manual]
+      parameters:
+        - $ref: '#/components/parameters/urgenciaId'
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_hospital, admin_sistema]
+        - name: limite
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Lista de cambios auditados
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                type: object
+                properties:
+                  urgenciaId:
+                    type: string
+                  historial:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditoriaEntrada'
 
   # ─── COLA ─────────────────────────────────────────────────────────────────────
 
@@ -535,6 +691,387 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── REPORTES Y PERSONAL (HU-20 / HU-21) ──────────────────────────────────────
+
+  /reportes/historico:
+    get:
+      summary: "[HU-20] Reporte histórico de demanda"
+      description: |
+        Filtra por urgencia, rango de fechas y franja horaria.
+        Retorna pacientes atendidos, tiempo promedio de espera y nivel de ocupación.
+        Requiere rol `admin_sistema`.
+      tags: [HU-20 Reportes]
+      parameters:
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_sistema]
+        - name: urgenciaId
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filtrar por urgencia específica (omitir = todas)
+        - name: fechaDesde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+          example: "2026-05-01"
+        - name: fechaHasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+          example: "2026-06-01"
+        - name: franjaHoraria
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [manana, tarde, noche, todas]
+            default: todas
+          description: "manana=08-14h, tarde=14-20h, noche=20-08h"
+        - name: agruparPor
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [dia, semana, mes, franja]
+            default: dia
+      responses:
+        '200':
+          description: Datos históricos agrupados
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  filtros:
+                    type: object
+                    properties:
+                      urgenciaId:
+                        type: string
+                      fechaDesde:
+                        type: string
+                      fechaHasta:
+                        type: string
+                      franjaHoraria:
+                        type: string
+                      agruparPor:
+                        type: string
+                  datos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReporteHistorico'
+        '400':
+          description: Parámetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Header ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Rol no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /reportes/historico/exportar:
+    get:
+      summary: "[HU-20] Exportar reporte histórico en CSV o PDF"
+      description: |
+        Mismos filtros que GET /reportes/historico.
+        Retorna archivo binario con Content-Disposition.
+        Requiere rol `admin_sistema`.
+      tags: [HU-20 Reportes]
+      parameters:
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_sistema]
+        - name: formato
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, pdf]
+        - name: urgenciaId
+          in: query
+          schema:
+            type: string
+        - name: fechaDesde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: fechaHasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: franjaHoraria
+          in: query
+          schema:
+            type: string
+            enum: [manana, tarde, noche, todas]
+            default: todas
+      responses:
+        '200':
+          description: Archivo CSV o PDF
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Parámetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Rol no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /personal/turno/iniciar:
+    post:
+      summary: "[HU-21] Registrar inicio de turno de personal médico"
+      description: |
+        Marca entrada de médico/enfermero.
+        Incrementa `personalDisponible` en la urgencia → propaga al algoritmo de cola.
+        Requiere rol `admin_hospital` o `jefe_turno`.
+      tags: [HU-21 Turnos Personal]
+      parameters:
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_hospital, jefe_turno]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [urgenciaId, personalId, rol]
+              properties:
+                urgenciaId:
+                  type: string
+                personalId:
+                  type: string
+                nombre:
+                  type: string
+                rol:
+                  type: string
+                  enum: [medico, enfermero, tecnico]
+      responses:
+        '201':
+          description: Turno iniciado, cola recalculada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje:
+                    type: string
+                  personalActivo:
+                    $ref: '#/components/schemas/PersonalActivo'
+                  personalDisponibleTotal:
+                    type: integer
+                  estadoUrgencia:
+                    $ref: '#/components/schemas/EstadoUrgencia'
+        '400':
+          description: Datos inválidos o turno ya iniciado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Rol no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /personal/turno/finalizar:
+    post:
+      summary: "[HU-21] Registrar fin de turno de personal médico"
+      description: |
+        Marca salida. Decrementa `personalDisponible` → propaga al algoritmo de cola.
+        Requiere rol `admin_hospital` o `jefe_turno`.
+      tags: [HU-21 Turnos Personal]
+      parameters:
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_hospital, jefe_turno]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [urgenciaId, personalId]
+              properties:
+                urgenciaId:
+                  type: string
+                personalId:
+                  type: string
+      responses:
+        '200':
+          description: Turno finalizado, cola recalculada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje:
+                    type: string
+                  duracionTurnoMinutos:
+                    type: integer
+                  personalDisponibleTotal:
+                    type: integer
+                  estadoUrgencia:
+                    $ref: '#/components/schemas/EstadoUrgencia'
+        '400':
+          description: Turno no activo o datos inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Rol no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /urgencias/{id}/personal/activos:
+    get:
+      summary: "[HU-21] Personal activo en turno actual"
+      description: |
+        Lista todos los profesionales con turno en curso en esta urgencia.
+        Requiere rol `admin_hospital` o `jefe_turno`.
+      tags: [HU-21 Turnos Personal]
+      parameters:
+        - $ref: '#/components/parameters/urgenciaId'
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_hospital, jefe_turno]
+      responses:
+        '200':
+          description: Lista de personal activo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  urgenciaId:
+                    type: string
+                  totalActivos:
+                    type: integer
+                  personal:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PersonalActivo'
+        '403':
+          description: Rol no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /urgencias/{id}/personal/historial:
+    get:
+      summary: "[HU-21] Historial de turnos – últimos 30 días"
+      description: |
+        Retorna todos los turnos (inicio y fin) del personal en los últimos 30 días.
+        Requiere rol `admin_hospital` o `jefe_turno`.
+      tags: [HU-21 Turnos Personal]
+      parameters:
+        - $ref: '#/components/parameters/urgenciaId'
+        - name: x-role
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [admin_hospital, jefe_turno]
+        - name: personalId
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filtrar por profesional específico
+        - name: rol
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [medico, enfermero, tecnico]
+      responses:
+        '200':
+          description: Historial de turnos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  urgenciaId:
+                    type: string
+                  periodoConsultado:
+                    type: string
+                    example: "últimos 30 días"
+                  turnos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TurnoHistorial'
+        '403':
+          description: Rol no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   # ─── NOTIFICACIONES ───────────────────────────────────────────────────────────
 
@@ -916,6 +1453,13 @@ components:
         type: string
         example: "6650a1b2c3d4e5f6a7b8c9d0"
 
+  headers:
+    xRole:
+      description: Rol del usuario autenticado
+      schema:
+        type: string
+        enum: [paciente, jefe_turno, admin_hospital, admin_sistema]
+
   responses:
     NoAutenticado:
       description: Token no proporcionado o inválido
@@ -938,6 +1482,12 @@ components:
         error:
           type: string
           example: "Descripción del error"
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
 
     HealthResponse:
       type: object
@@ -979,6 +1529,93 @@ components:
         ultimaActualizacion:
           type: string
           format: date-time
+
+    EstadoUrgencia:
+      type: object
+      properties:
+        nivelColapso:
+          type: string
+          enum: [disponible, saturada, colapsada, sin_informacion]
+        pacientesEnEspera:
+          type: integer
+        personalDisponible:
+          type: integer
+        tiempoEstimado:
+          type: integer
+          description: Minutos promedio de espera
+        ultimaActualizacion:
+          type: string
+          format: date-time
+
+    AuditoriaEntrada:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        adminId:
+          type: string
+        estadoAnterior:
+          type: string
+          enum: [disponible, saturada, colapsada, sin_informacion]
+        estadoNuevo:
+          type: string
+          enum: [disponible, saturada, colapsada, sin_informacion]
+        vigenciaMinutos:
+          type: integer
+          description: Minutos hasta retomar cálculo automático
+
+    PersonalActivo:
+      type: object
+      properties:
+        personalId:
+          type: string
+        nombre:
+          type: string
+        rol:
+          type: string
+          enum: [medico, enfermero, tecnico]
+        horaInicioTurno:
+          type: string
+          format: date-time
+
+    TurnoHistorial:
+      type: object
+      properties:
+        personalId:
+          type: string
+        nombre:
+          type: string
+        rol:
+          type: string
+        horaInicio:
+          type: string
+          format: date-time
+        horaFin:
+          type: string
+          format: date-time
+        duracionMinutos:
+          type: integer
+
+    ReporteHistorico:
+      type: object
+      properties:
+        periodo:
+          type: string
+          description: "Ej: 2026-06-08T08:00 – 2026-06-08T12:00"
+        urgenciaId:
+          type: string
+        urgenciaNombre:
+          type: string
+        pacientesAtendidos:
+          type: integer
+        tiempoPromedioEspera:
+          type: integer
+          description: Minutos
+        nivelOcupacion:
+          type: number
+          format: float
+          description: "0.0 – 1.0"
 
     Urgencia:
       type: object
