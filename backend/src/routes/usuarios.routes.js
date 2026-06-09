@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs"); // ✅ CAMBIO 1: import al inicio del archivo, no dentro del handler
 const Usuario = require("../models/Usuario");
 const AuditoriaLog = require("../models/AuditoriaLog");
 const { verificarToken, requireRolJWT } = require("../middlewares/authJWT");
@@ -16,26 +17,35 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ error: "Email y password son requeridos." });
     }
 
+    // ✅ CAMBIO 2: Se elimina la doble consulta a MongoDB.
+    // La primera consulta con .select("+password") ya trae el password disponible,
+    // por lo que la segunda consulta con .lean() era completamente redundante.
     const usuario = await Usuario.findOne({ email, activo: true }).select("+password");
     if (!usuario) {
       return res.status(401).json({ error: "Credenciales inválidas." });
     }
 
-    // Recuperar password para comparar (toJSON lo elimina, usamos el doc directo)
-    const usuarioConPass = await Usuario.findOne({ email }).lean();
-    const bcrypt = require("bcryptjs");
-    const passwordValido = await bcrypt.compare(password, usuarioConPass.password);
-
+    const passwordValido = await bcrypt.compare(password, usuario.password);
     if (!passwordValido) {
       return res.status(401).json({ error: "Credenciales inválidas." });
     }
 
+    // ✅ CAMBIO 3: Se agrega urgenciaAsignada al payload del JWT.
+    // Esto permite que los middlewares de cola.routes.js puedan validar
+    // el acceso por hospital sin hacer una consulta extra a la BD en cada request.
     const token = jwt.sign(
-      { id: usuario._id, rol: usuario.rol, email: usuario.email },
+      {
+        id: usuario._id,
+        rol: usuario.rol,
+        email: usuario.email,
+        urgenciaAsignada: usuario.urgenciaAsignada ?? null,
+      },
       process.env.JWT_SECRET,
       { expiresIn: "8h" }
     );
 
+    // ✅ CAMBIO 4: Se agrega urgenciaAsignada en la respuesta al frontend
+    // para que pueda saber a qué hospital pertenece el usuario logueado.
     res.json({
       token,
       usuario: {
@@ -43,6 +53,7 @@ router.post("/login", async (req, res) => {
         nombre: usuario.nombre,
         email: usuario.email,
         rol: usuario.rol,
+        urgenciaAsignada: usuario.urgenciaAsignada ?? null,
       },
     });
   } catch (err) {
@@ -56,7 +67,9 @@ router.post("/login", async (req, res) => {
 // GET /usuarios — listar todos (sin password)
 router.get("/", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
   try {
-    const usuarios = await Usuario.find().select("-password").populate("urgenciaAsignada", "nombre comuna");
+    const usuarios = await Usuario.find()
+      .select("-password")
+      .populate("urgenciaAsignada", "nombre comuna");
     res.json(usuarios);
   } catch (err) {
     res.status(500).json({ error: "Error al obtener usuarios." });
@@ -66,7 +79,9 @@ router.get("/", verificarToken, requireRolJWT("admin_hospital"), async (req, res
 // GET /usuarios/:id
 router.get("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
   try {
-    const usuario = await Usuario.findById(req.params.id).select("-password").populate("urgenciaAsignada", "nombre comuna");
+    const usuario = await Usuario.findById(req.params.id)
+      .select("-password")
+      .populate("urgenciaAsignada", "nombre comuna");
     if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
     res.json(usuario);
   } catch (err) {
@@ -88,10 +103,15 @@ router.post("/", verificarToken, requireRolJWT("admin_hospital"), async (req, re
       return res.status(409).json({ error: "Ya existe un usuario con ese email." });
     }
 
-    const nuevo = new Usuario({ nombre, email, password, rol, urgenciaAsignada: urgenciaAsignada || null });
+    const nuevo = new Usuario({
+      nombre,
+      email,
+      password,
+      rol,
+      urgenciaAsignada: urgenciaAsignada || null,
+    });
     await nuevo.save();
 
-    // Log de auditoría
     await AuditoriaLog.create({
       codigoAcceso: "ADMIN",
       accion: "creacion_usuario",
@@ -112,7 +132,7 @@ router.put("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, 
   try {
     const { nombre, email, password, rol, activo, urgenciaAsignada } = req.body;
     const actualizacion = { nombre, email, rol, activo, urgenciaAsignada };
-    if (password) actualizacion.password = password; // El hook pre-save hashea
+    if (password) actualizacion.password = password;
 
     const usuario = await Usuario.findByIdAndUpdate(req.params.id, actualizacion, {
       new: true,
@@ -135,7 +155,7 @@ router.put("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, 
   }
 });
 
-// DELETE /usuarios/:id — desactivar (soft delete, HU-15: admin puede desactivar)
+// DELETE /usuarios/:id — desactivar (soft delete)
 router.delete("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
   try {
     const usuario = await Usuario.findByIdAndUpdate(

@@ -18,11 +18,18 @@ info:
     > ⚠️ **Nota de seguridad:** este mecanismo no valida criptográficamente el rol declarado.
     > Se recomienda reemplazarlo por JWT antes de pasar a producción.
 
-    ## Roles disponibles
-    - `paciente`
-    - `personal_medico`
-    - `jefe_turno`
-    - `admin_hospital`
+    ## Roles disponibles y permisos
+
+    | Rol | Puede ver | Restricción |
+    |-----|-----------|-------------|
+    | `paciente` | Solo su propio estado en cola (por código de acceso) | Sin acceso a datos de otros pacientes |
+    | `personal_medico` | Cola de **su urgencia asignada** | No puede ver otras urgencias |
+    | `jefe_turno` | Cola completa de **su urgencia asignada** | No puede ver otras urgencias |
+    | `admin_hospital` | Todas las urgencias y usuarios | Sin restricción por hospital |
+
+    > ⚠️ **Pendiente de implementar en backend:** los roles `personal_medico` y `jefe_turno` aún no tienen
+    > filtro por `urgenciaAsignada` en los endpoints de cola. Cualquier usuario con esos roles puede
+    > actualmente consultar cualquier urgencia pasando su ID. Ver endpoints marcados con 🚧.
   version: "1.0.0"
   contact:
     name: TurnoSalud
@@ -249,10 +256,15 @@ paths:
   /cola/{codigoAcceso}/atender:
     put:
       tags: [Cola]
-      summary: Marcar paciente como atendido
+      summary: 🚧 Marcar paciente como atendido
       description: |
         Cambia el estado del paciente a `atendido` y pone su tiempo estimado en 0.
         Recalcula el estado de la urgencia y la cola completa.
+
+        > 🚧 **Control de acceso pendiente:** no requiere autenticación. Cualquiera con el
+        > código de acceso puede marcar a un paciente como atendido.
+        > Debería requerir JWT con rol `personal_medico` o superior, y verificar que el paciente
+        > pertenezca a la urgencia asignada al usuario.
       parameters:
         - $ref: "#/components/parameters/codigoAcceso"
       responses:
@@ -278,10 +290,14 @@ paths:
   /cola/{urgenciaId}/aumentar-espera:
     put:
       tags: [Cola]
-      summary: Aumentar tiempo de espera masivamente
+      summary: 🚧 Aumentar tiempo de espera masivamente
       description: |
         Aumenta el tiempo estimado de todos los pacientes activos de una urgencia.
         Si el aumento es > 20 minutos, envía notificaciones de tipo `aumento_espera` (máximo una cada 15 minutos por paciente).
+
+        > 🚧 **Control de acceso por hospital pendiente:** no valida que el usuario tenga asignada
+        > esta urgencia. Se recomienda proteger con JWT y verificar `urgenciaAsignada` antes de producción.
+        > Roles que deberían tener acceso: `jefe_turno` (solo su urgencia), `admin_hospital` (todas).
       parameters:
         - name: urgenciaId
           in: path
@@ -324,7 +340,7 @@ paths:
   /cola/urgencia/{urgenciaId}:
     get:
       tags: [Cola]
-      summary: Ver cola completa de una urgencia
+      summary: 🚧 Ver cola completa de una urgencia
       description: |
         Lista todos los pacientes de una urgencia (activos e histórico).
 
@@ -333,6 +349,10 @@ paths:
 
         > ⚠️ Este endpoint **no usa JWT**. El rol se declara directamente en el header `x-role`
         > sin verificación criptográfica. Se recomienda migrarlo a `BearerAuth` antes de producción.
+
+        > 🚧 **Control de acceso por hospital pendiente:** actualmente un `jefe_turno` puede consultar
+        > la cola de cualquier urgencia. Se debe validar que el `urgenciaId` del request coincida con
+        > el `urgenciaAsignada` del usuario autenticado. El `admin_hospital` no tiene esta restricción.
 
         Los pacientes activos están ordenados por: estado → triage → tiempo estimado → hora de ingreso.
       security:
@@ -409,9 +429,13 @@ paths:
   /cola/urgencia/{urgenciaId}/mensaje-masivo:
     post:
       tags: [Cola]
-      summary: Enviar mensaje masivo a pacientes activos
+      summary: 🚧 Enviar mensaje masivo a pacientes activos
       description: |
         Crea una notificación para todos los pacientes activos (`en_espera` o `proximo`) de la urgencia.
+
+        > 🚧 **Control de acceso por hospital pendiente:** no requiere autenticación ni valida que
+        > el usuario pertenezca a esta urgencia. Se recomienda proteger con JWT.
+        > Roles que deberían tener acceso: `jefe_turno` (solo su urgencia), `admin_hospital` (todas).
       parameters:
         - name: urgenciaId
           in: path
@@ -1274,7 +1298,10 @@ components:
       properties:
         token:
           type: string
-          description: JWT válido por 8 horas
+          description: |
+            JWT válido por 8 horas. El payload contiene `id`, `rol`, `email`.
+            Nota: el campo `urgenciaAsignada` no está incluido en el token actual — se debe
+            buscar en la BD al validar acceso por hospital.
           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
         usuario:
           type: object
@@ -1287,6 +1314,12 @@ components:
               type: string
             rol:
               type: string
+              enum: [paciente, personal_medico, jefe_turno, admin_hospital]
+            urgenciaAsignada:
+              type: string
+              nullable: true
+              description: ID de la urgencia asignada al usuario (relevante para personal_medico y jefe_turno)
+              example: "6650a1b2c3d4e5f6a7b8c9d0" 
 
     CrearUsuarioRequest:
       type: object
