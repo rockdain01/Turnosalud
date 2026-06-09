@@ -7,7 +7,8 @@ const Urgencia = require("../models/Urgencia");
 const PacienteCola = require("../models/PacienteCola");
 const Notificacion = require("../models/Notificacion");
 const recalcularColaUrgencia = require("../services/recalcularColaUrgencia");
-const requireRole = require("../middlewares/requireRole");
+// ✅ CAMBIO 1: Se reemplaza requireRole (x-role sin JWT) por verificarToken + requireRolJWT
+const { verificarToken, requireRolJWT } = require("../middlewares/authJWT");
 
 function generarCodigoAcceso() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -24,9 +25,11 @@ function calcularTiempoEstimado(pacientesEnEspera, personalDisponible, triage) {
   );
 }
 
+// ─── POST /cola/ingresar ──────────────────────────────────────────────────────
+// Sin cambios de acceso: cualquiera puede ingresar un paciente a la cola
 router.post("/ingresar", async (req, res) => {
   try {
-    console.log("BODY RECIBIDO:", req.body);
+    // ✅ CAMBIO 2: Se elimina el console.log de debug que exponía datos en producción
     const { urgenciaId, triage } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
@@ -74,23 +77,15 @@ router.post("/ingresar", async (req, res) => {
       estado: { $in: ["en_espera", "proximo"] },
     });
 
-    const nuevoEstado = calcularEstadoUrgencia(
-      pacientesEnEspera,
-      urgencia.capacidadBase
-    );
-
+    const nuevoEstado = calcularEstadoUrgencia(pacientesEnEspera, urgencia.capacidadBase);
     urgencia.estadoActual = nuevoEstado;
     await urgencia.save();
 
-    await recalcularColaUrgencia(
-      urgencia._id,
-      urgencia.estadoActual.personalDisponible
-    );
+    await recalcularColaUrgencia(urgencia._id, urgencia.estadoActual.personalDisponible);
 
     const pacienteActualizado = await PacienteCola.findById(paciente._id);
 
     let notificacion = null;
-
     if (pacienteActualizado.tiempoEstimado <= 15) {
       notificacion = await Notificacion.create({
         codigoAcceso: pacienteActualizado.codigoAcceso,
@@ -112,6 +107,8 @@ router.post("/ingresar", async (req, res) => {
   }
 });
 
+// ─── GET /cola/:codigoAcceso ──────────────────────────────────────────────────
+// Sin cambios de acceso: el paciente consulta su propio estado con su código
 router.get("/:codigoAcceso", async (req, res) => {
   try {
     const { codigoAcceso } = req.params;
@@ -143,6 +140,8 @@ router.get("/:codigoAcceso", async (req, res) => {
   }
 });
 
+// ─── PUT /cola/:codigoAcceso/actualizar ───────────────────────────────────────
+// Sin cambios de acceso por ahora (lógica de simulación)
 router.put("/:codigoAcceso/actualizar", async (req, res) => {
   try {
     const { codigoAcceso } = req.params;
@@ -154,7 +153,6 @@ router.put("/:codigoAcceso/actualizar", async (req, res) => {
     }
 
     const tiempoAnterior = paciente.tiempoEstimado;
-
     const descuento = Math.floor(Math.random() * 11) + 5;
     const nuevoTiempo = Math.max(tiempoAnterior - descuento, 0);
 
@@ -172,23 +170,16 @@ router.put("/:codigoAcceso/actualizar", async (req, res) => {
     await paciente.save();
 
     const urgencia = await Urgencia.findById(paciente.urgenciaId);
-
     const pacientesEnEspera = await PacienteCola.countDocuments({
       urgenciaId: paciente.urgenciaId,
       estado: { $in: ["en_espera", "proximo"] },
     });
 
-    const nuevoEstado = calcularEstadoUrgencia(
-      pacientesEnEspera,
-      urgencia.capacidadBase
-    );
-
+    const nuevoEstado = calcularEstadoUrgencia(pacientesEnEspera, urgencia.capacidadBase);
     urgencia.estadoActual = nuevoEstado;
-
     await urgencia.save();
 
     let notificacion = null;
-
     if (nuevoTiempo <= 15) {
       const notificacionExistente = await Notificacion.findOne({
         codigoAcceso,
@@ -219,141 +210,162 @@ router.put("/:codigoAcceso/actualizar", async (req, res) => {
   }
 });
 
-router.put("/:urgenciaId/aumentar-espera", async (req, res) => {
-  try {
-    const { urgenciaId } = req.params;
-    const { minutos, motivo } = req.body;
+// ─── PUT /cola/:urgenciaId/aumentar-espera ────────────────────────────────────
+// ✅ CAMBIO 3: Se agrega verificarToken + requireRolJWT + validación por hospital
+router.put(
+  "/:urgenciaId/aumentar-espera",
+  verificarToken,
+  requireRolJWT("jefe_turno", "admin_hospital"),
+  async (req, res) => {
+    try {
+      const { urgenciaId } = req.params;
+      const { minutos, motivo } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
-      return res.status(400).json({ error: "ID de urgencia inválido" });
+      if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
+        return res.status(400).json({ error: "ID de urgencia inválido" });
+      }
+
+      // ✅ CAMBIO 3a: jefe_turno solo puede operar sobre su urgencia asignada
+      if (req.usuario.rol === "jefe_turno") {
+        if (!req.usuario.urgenciaAsignada ||
+            req.usuario.urgenciaAsignada.toString() !== urgenciaId) {
+          return res.status(403).json({
+            error: "Solo puedes modificar la cola de tu urgencia asignada.",
+          });
+        }
+      }
+
+      const urgencia = await Urgencia.findById(urgenciaId);
+      if (!urgencia) {
+        return res.status(404).json({ error: "Urgencia no encontrada" });
+      }
+
+      const aumento = minutos || 10;
+
+      const pacientes = await PacienteCola.find({
+        urgenciaId,
+        estado: { $in: ["en_espera", "proximo"] },
+      });
+
+      const notificacionesCreadas = [];
+
+      for (const paciente of pacientes) {
+        const tiempoAnterior = paciente.tiempoEstimado;
+        const nuevoTiempo = tiempoAnterior + aumento;
+
+        paciente.tiempoEstimado = nuevoTiempo;
+        paciente.estado = nuevoTiempo <= 15 ? "proximo" : "en_espera";
+        paciente.ultimaActualizacion = new Date();
+
+        await paciente.save();
+
+        if (aumento > 20) {
+          const hace15Minutos = new Date(Date.now() - 15 * 60 * 1000);
+
+          const notificacionReciente = await Notificacion.findOne({
+            codigoAcceso: paciente.codigoAcceso,
+            tipo: "aumento_espera",
+            fechaEnvio: { $gte: hace15Minutos },
+          });
+
+          if (!notificacionReciente) {
+            const notificacion = await Notificacion.create({
+              codigoAcceso: paciente.codigoAcceso,
+              tipo: "aumento_espera",
+              mensaje: `Tu tiempo estimado aumentó de ${tiempoAnterior} a ${nuevoTiempo} minutos. Motivo: ${
+                motivo || "alta demanda en la urgencia"
+              }.`,
+              fechaEnvio: new Date(),
+            });
+
+            notificacionesCreadas.push(notificacion);
+          }
+        }
+      }
+
+      const pacientesActualizados = await PacienteCola.find({
+        urgenciaId,
+        estado: { $in: ["en_espera", "proximo"] },
+      });
+
+      res.json({
+        mensaje: "Tiempo de espera aumentado por saturación",
+        aumentoMinutos: aumento,
+        pacientesAfectados: pacientesActualizados.length,
+        notificacionesCreadas: notificacionesCreadas.length,
+        pacientes: pacientesActualizados,
+      });
+    } catch (error) {
+      console.error("Error aumentando tiempo de espera:", error);
+      res.status(500).json({ error: "Error aumentando tiempo de espera" });
     }
+  }
+);
 
-    const urgencia = await Urgencia.findById(urgenciaId);
+// ─── PUT /cola/:codigoAcceso/atender ─────────────────────────────────────────
+// ✅ CAMBIO 4: Se agrega verificarToken + requireRolJWT + validación por hospital
+router.put(
+  "/:codigoAcceso/atender",
+  verificarToken,
+  requireRolJWT("personal_medico", "jefe_turno", "admin_hospital"),
+  async (req, res) => {
+    try {
+      const { codigoAcceso } = req.params;
 
-    if (!urgencia) {
-      return res.status(404).json({ error: "Urgencia no encontrada" });
-    }
+      const paciente = await PacienteCola.findOne({ codigoAcceso });
 
-    const aumento = minutos || 10;
+      if (!paciente) {
+        return res.status(404).json({ error: "Código de acceso no encontrado" });
+      }
 
-    const pacientes = await PacienteCola.find({
-      urgenciaId,
-      estado: { $in: ["en_espera", "proximo"] },
-    });
+      // ✅ CAMBIO 4a: personal_medico y jefe_turno solo pueden atender pacientes
+      // de su urgencia asignada. admin_hospital puede atender en cualquiera.
+      if (req.usuario.rol === "personal_medico" || req.usuario.rol === "jefe_turno") {
+        if (!req.usuario.urgenciaAsignada ||
+            req.usuario.urgenciaAsignada.toString() !== paciente.urgenciaId.toString()) {
+          return res.status(403).json({
+            error: "Solo puedes atender pacientes de tu urgencia asignada.",
+          });
+        }
+      }
 
-    const notificacionesCreadas = [];
-
-    for (const paciente of pacientes) {
-      const tiempoAnterior = paciente.tiempoEstimado;
-      const nuevoTiempo = tiempoAnterior + aumento;
-
-      paciente.tiempoEstimado = nuevoTiempo;
-      paciente.estado = nuevoTiempo <= 15 ? "proximo" : "en_espera";
+      paciente.estado = "atendido";
+      paciente.tiempoEstimado = 0;
       paciente.ultimaActualizacion = new Date();
 
       await paciente.save();
 
-      if (aumento > 20) {
-        const hace15Minutos = new Date(Date.now() - 15 * 60 * 1000);
-
-        const notificacionReciente = await Notificacion.findOne({
-          codigoAcceso: paciente.codigoAcceso,
-          tipo: "aumento_espera",
-          fechaEnvio: { $gte: hace15Minutos },
-        });
-
-        if (!notificacionReciente) {
-          const notificacion = await Notificacion.create({
-            codigoAcceso: paciente.codigoAcceso,
-            tipo: "aumento_espera",
-            mensaje: `Tu tiempo estimado aumentó de ${tiempoAnterior} a ${nuevoTiempo} minutos. Motivo: ${
-              motivo || "alta demanda en la urgencia"
-            }.`,
-            fechaEnvio: new Date(),
-          });
-
-          notificacionesCreadas.push(notificacion);
-        }
-      }
-    }
-
-    const pacientesActualizados = await PacienteCola.find({
-      urgenciaId,
-      estado: { $in: ["en_espera", "proximo"] },
-    });
-
-    res.json({
-      mensaje: "Tiempo de espera aumentado por saturación",
-      aumentoMinutos: aumento,
-      pacientesAfectados: pacientesActualizados.length,
-      notificacionesCreadas: notificacionesCreadas.length,
-      pacientes: pacientesActualizados,
-    });
-  } catch (error) {
-    console.error("Error aumentando tiempo de espera:", error);
-
-    res.status(500).json({
-      error: "Error aumentando tiempo de espera",
-    });
-  }
-});
-
-router.put("/:codigoAcceso/atender", async (req, res) => {
-  try {
-    const { codigoAcceso } = req.params;
-
-    const paciente = await PacienteCola.findOne({ codigoAcceso });
-
-    if (!paciente) {
-      return res.status(404).json({
-        error: "Código de acceso no encontrado",
+      const urgencia = await Urgencia.findById(paciente.urgenciaId);
+      const pacientesEnEspera = await PacienteCola.countDocuments({
+        urgenciaId: paciente.urgenciaId,
+        estado: { $in: ["en_espera", "proximo"] },
       });
+
+      const nuevoEstado = calcularEstadoUrgencia(pacientesEnEspera, urgencia.capacidadBase);
+      urgencia.estadoActual = nuevoEstado;
+      await urgencia.save();
+
+      await recalcularColaUrgencia(paciente.urgenciaId, urgencia.estadoActual.personalDisponible);
+
+      res.json({
+        mensaje: "Paciente atendido correctamente",
+        paciente,
+        estadoUrgencia: urgencia.estadoActual,
+      });
+    } catch (error) {
+      console.error("Error atendiendo paciente:", error);
+      res.status(500).json({ error: "Error atendiendo paciente" });
     }
-
-    paciente.estado = "atendido";
-    paciente.tiempoEstimado = 0;
-    paciente.ultimaActualizacion = new Date();
-
-    await paciente.save();
-
-    const urgencia = await Urgencia.findById(paciente.urgenciaId);
-
-    const pacientesEnEspera = await PacienteCola.countDocuments({
-      urgenciaId: paciente.urgenciaId,
-      estado: { $in: ["en_espera", "proximo"] },
-    });
-
-    const nuevoEstado = calcularEstadoUrgencia(
-      pacientesEnEspera,
-      urgencia.capacidadBase
-    );
-
-    urgencia.estadoActual = nuevoEstado;
-
-    await urgencia.save();
-
-    await recalcularColaUrgencia(
-      paciente.urgenciaId,
-      urgencia.estadoActual.personalDisponible
-    );
-    
-    res.json({
-      mensaje: "Paciente atendido correctamente",
-      paciente,
-      estadoUrgencia: urgencia.estadoActual,
-    });
-  } catch (error) {
-    console.error("Error atendiendo paciente:", error);
-
-    res.status(500).json({
-      error: "Error atendiendo paciente",
-    });
   }
-});
+);
 
+// ─── GET /cola/urgencia/:urgenciaId ──────────────────────────────────────────
+// ✅ CAMBIO 5: Se reemplaza requireRole (x-role) por verificarToken + requireRolJWT
+//             Se agrega validación de acceso por urgencia asignada
 router.get(
   "/urgencia/:urgenciaId",
-  requireRole("jefe_turno", "admin_hospital"),
+  verificarToken,
+  requireRolJWT("jefe_turno", "admin_hospital"),
   async (req, res) => {
     try {
       const { urgenciaId } = req.params;
@@ -362,8 +374,17 @@ router.get(
         return res.status(400).json({ error: "ID de urgencia inválido" });
       }
 
-      const urgencia = await Urgencia.findById(urgenciaId);
+      // ✅ CAMBIO 5a: jefe_turno solo puede ver la cola de su urgencia asignada
+      if (req.usuario.rol === "jefe_turno") {
+        if (!req.usuario.urgenciaAsignada ||
+            req.usuario.urgenciaAsignada.toString() !== urgenciaId) {
+          return res.status(403).json({
+            error: "Solo puedes ver la cola de tu urgencia asignada.",
+          });
+        }
+      }
 
+      const urgencia = await Urgencia.findById(urgenciaId);
       if (!urgencia) {
         return res.status(404).json({ error: "Urgencia no encontrada" });
       }
@@ -371,37 +392,19 @@ router.get(
       const pacientes = await PacienteCola.find({ urgenciaId });
 
       const pacientesActivos = pacientes
-        .filter(
-          (paciente) =>
-            paciente.estado === "en_espera" || paciente.estado === "proximo"
-        )
+        .filter((p) => p.estado === "en_espera" || p.estado === "proximo")
         .sort((a, b) => {
-          const prioridadEstado = {
-            proximo: 0,
-            en_espera: 1,
-          };
-
+          const prioridadEstado = { proximo: 0, en_espera: 1 };
           const estadoA = prioridadEstado[a.estado] ?? 99;
           const estadoB = prioridadEstado[b.estado] ?? 99;
 
-          if (estadoA !== estadoB) {
-            return estadoA - estadoB;
-          }
-
-          if (a.triage !== b.triage) {
-            return a.triage - b.triage;
-          }
-
-          if (a.tiempoEstimado !== b.tiempoEstimado) {
-            return a.tiempoEstimado - b.tiempoEstimado;
-          }
-
+          if (estadoA !== estadoB) return estadoA - estadoB;
+          if (a.triage !== b.triage) return a.triage - b.triage;
+          if (a.tiempoEstimado !== b.tiempoEstimado) return a.tiempoEstimado - b.tiempoEstimado;
           return new Date(a.horaIngreso) - new Date(b.horaIngreso);
         });
 
-      const pacientesAtendidos = pacientes.filter(
-        (paciente) => paciente.estado === "atendido"
-      );
+      const pacientesAtendidos = pacientes.filter((p) => p.estado === "atendido");
 
       res.json({
         urgencia: {
@@ -423,60 +426,72 @@ router.get(
       });
     } catch (error) {
       console.error("Error obteniendo pacientes de urgencia:", error);
-      res.status(500).json({
-        error: "Error obteniendo pacientes de urgencia",
-      });
+      res.status(500).json({ error: "Error obteniendo pacientes de urgencia" });
     }
   }
 );
-router.post("/urgencia/:urgenciaId/mensaje-masivo", async (req, res) => {
-  try {
-    const { urgenciaId } = req.params;
-    const { mensaje, tipo } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
-      return res.status(400).json({ error: "ID de urgencia inválido" });
-    }
+// ─── POST /cola/urgencia/:urgenciaId/mensaje-masivo ───────────────────────────
+// ✅ CAMBIO 6: Se agrega verificarToken + requireRolJWT + validación por hospital
+router.post(
+  "/urgencia/:urgenciaId/mensaje-masivo",
+  verificarToken,
+  requireRolJWT("jefe_turno", "admin_hospital"),
+  async (req, res) => {
+    try {
+      const { urgenciaId } = req.params;
+      const { mensaje, tipo } = req.body;
 
-    if (!mensaje || mensaje.trim() === "") {
-      return res.status(400).json({
-        error: "Debe ingresar un mensaje válido",
+      if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
+        return res.status(400).json({ error: "ID de urgencia inválido" });
+      }
+
+      if (!mensaje || mensaje.trim() === "") {
+        return res.status(400).json({ error: "Debe ingresar un mensaje válido" });
+      }
+
+      // ✅ CAMBIO 6a: jefe_turno solo puede enviar mensajes en su urgencia asignada
+      if (req.usuario.rol === "jefe_turno") {
+        if (!req.usuario.urgenciaAsignada ||
+            req.usuario.urgenciaAsignada.toString() !== urgenciaId) {
+          return res.status(403).json({
+            error: "Solo puedes enviar mensajes a pacientes de tu urgencia asignada.",
+          });
+        }
+      }
+
+      const urgencia = await Urgencia.findById(urgenciaId);
+      if (!urgencia) {
+        return res.status(404).json({ error: "Urgencia no encontrada" });
+      }
+
+      const pacientesActivos = await PacienteCola.find({
+        urgenciaId,
+        estado: { $in: ["en_espera", "proximo"] },
       });
+
+      const notificaciones = pacientesActivos.map((paciente) => ({
+        codigoAcceso: paciente.codigoAcceso,
+        tipo: tipo || "info",
+        mensaje,
+        fechaEnvio: new Date(),
+      }));
+
+      if (notificaciones.length > 0) {
+        await Notificacion.insertMany(notificaciones);
+      }
+
+      res.json({
+        mensaje: "Mensaje masivo enviado correctamente",
+        urgencia: urgencia.nombre,
+        pacientesNotificados: notificaciones.length,
+        contenido: mensaje,
+      });
+    } catch (error) {
+      console.error("Error enviando mensaje masivo:", error);
+      res.status(500).json({ error: "Error enviando mensaje masivo" });
     }
-
-    const urgencia = await Urgencia.findById(urgenciaId);
-
-    if (!urgencia) {
-      return res.status(404).json({ error: "Urgencia no encontrada" });
-    }
-
-    const pacientesActivos = await PacienteCola.find({
-      urgenciaId,
-      estado: { $in: ["en_espera", "proximo"] },
-    });
-
-    const notificaciones = pacientesActivos.map((paciente) => ({
-      codigoAcceso: paciente.codigoAcceso,
-      tipo: tipo || "info",
-      mensaje,
-      fechaEnvio: new Date(),
-    }));
-
-    if (notificaciones.length > 0) {
-      await Notificacion.insertMany(notificaciones);
-    }
-
-    res.json({
-      mensaje: "Mensaje masivo enviado correctamente",
-      urgencia: urgencia.nombre,
-      pacientesNotificados: notificaciones.length,
-      contenido: mensaje,
-    });
-  } catch (error) {
-    console.error("Error enviando mensaje masivo:", error);
-    res.status(500).json({
-      error: "Error enviando mensaje masivo",
-    });
   }
-});
+);
+
 module.exports = router;
