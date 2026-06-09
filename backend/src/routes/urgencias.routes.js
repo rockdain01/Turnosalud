@@ -3,11 +3,12 @@ const mongoose = require("mongoose");
 const router = express.Router();
 const Urgencia = require("../models/Urgencia");
 const { obtenerPanelRed, actualizarCapacidadManual } = require('../controllers/urgencias.controller');
-// IMPORTANTE: Asegúrate de importar tu middleware actual de auth JWT [cite: 39]
 const { verificarToken, requireRolJWT } = require('../middlewares/authJWT');
+const verificarVigenciaManual = require('../services/verificarVigenciaManual');
 
 router.get("/", async (req, res) => {
   try {
+    await verificarVigenciaManual();
     const urgencias = await Urgencia.find();
     res.json(urgencias);
   } catch (error) {
@@ -23,6 +24,7 @@ router.get("/:id", async (req, res) => {
       return res.status(400).json({ error: "ID de urgencia inválido" });
     }
 
+    await verificarVigenciaManual();
     const urgencia = await Urgencia.findById(id);
 
     if (!urgencia) {

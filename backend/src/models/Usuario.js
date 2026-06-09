@@ -41,19 +41,23 @@ const usuarioSchema = new mongoose.Schema(
 );
 
 // Hash de password antes de guardar
-usuarioSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
+usuarioSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
   this.password = await bcrypt.hash(this.password, 10);
-  next();
 });
 
 // Hash si se actualiza el password con findOneAndUpdate
-usuarioSchema.pre("findOneAndUpdate", async function (next) {
+usuarioSchema.pre("findOneAndUpdate", async function () {
   const update = this.getUpdate();
-  if (update.password) {
-    update.password = await bcrypt.hash(update.password, 10);
+  const plainPassword = update.password || (update.$set && update.$set.password);
+  if (plainPassword) {
+    const hashed = await bcrypt.hash(plainPassword, 10);
+    if (update.$set && update.$set.password) {
+      update.$set.password = hashed;
+    } else {
+      update.password = hashed;
+    }
   }
-  next();
 });
 
 // Método para comparar password
