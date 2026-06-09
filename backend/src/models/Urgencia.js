@@ -14,14 +14,8 @@ const urgenciaSchema = new mongoose.Schema({
     required: true,
   },
   ubicacion: {
-    lat: {
-      type: Number,
-      required: true,
-    },
-    lng: {
-      type: Number,
-      required: true,
-    },
+    lat: { type: Number, required: true },
+    lng: { type: Number, required: true },
   },
   capacidadBase: {
     type: Number,
@@ -49,6 +43,15 @@ const urgenciaSchema = new mongoose.Schema({
       type: Date,
       required: true,
     },
+    // Nuevos campos para HU-19 (Estado Manual)
+    modoManual: {
+      type: Boolean,
+      default: false,
+    },
+    vencimientoEstadoManual: {
+      type: Date,
+      default: null,
+    }
   },
 });
 

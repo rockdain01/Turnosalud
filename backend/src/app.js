@@ -31,6 +31,10 @@ app.use("/usuarios", require("./routes/usuarios.routes"));
 // ── HU-16: Política de privacidad ─────────────────────────────────────────────
 app.use("/privacidad", require("./routes/privacidad.routes"));
 
+// AGREGA ESTAS DOS LÍNEAS AQUÍ ABAJO (HU-20 y HU-21):
+app.use("/reportes", require("./routes/reportes.routes"));
+app.use("/personal", require("./routes/personal.routes"));
+
 // ── Ruta principal ────────────────────────────────────────────────────────────
 app.get("/", (req, res) => {
   res.json({ message: "API TurnoSalud funcionando" });
