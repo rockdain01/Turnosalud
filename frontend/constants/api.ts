@@ -4,6 +4,7 @@ export const ENDPOINTS = {
   urgencias: {
     list: '/urgencias',
     byId: (id: string) => `/urgencias/${id}`,
+    rutaSolicitada: (id: string) => `/urgencias/${id}/ruta-solicitada`,
   },
   cola: {
     ingresar: '/cola/ingresar',
@@ -16,6 +17,7 @@ export const ENDPOINTS = {
   notificaciones: {
     byCodigo: (codigo: string) => `/notificaciones/${codigo}`,
   },
+  privacidad: '/privacidad',
   demo: {
     reset: '/demo/reset',
   },

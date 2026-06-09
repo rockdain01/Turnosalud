@@ -1,7 +1,15 @@
 export const API_BASE_URL = 'https://turnosalud.onrender.com';
 
 export const ENDPOINTS = {
-  urgencias: { list: '/urgencias', byId: (id: string) => `/urgencias/${id}` },
+  urgencias: {
+    list: '/urgencias',
+    byId: (id: string) => `/urgencias/${id}`,
+    panel: (id: string) => `/urgencias/${id}/panel`,
+    estado: (id: string) => `/urgencias/${id}/estado`,
+    estadoHistorial: (id: string) => `/urgencias/${id}/estado/historial`,
+    personalActivos: (id: string) => `/urgencias/${id}/personal/activos`,
+    personalHistorial: (id: string) => `/urgencias/${id}/personal/historial`,
+  },
   cola: {
     ingresar: '/cola/ingresar',
     byCodigoAcceso: (codigo: string) => `/cola/${codigo}`,
@@ -10,16 +18,40 @@ export const ENDPOINTS = {
     aumentarEspera: (urgenciaId: string) => `/cola/${urgenciaId}/aumentar-espera`,
     byUrgencia: (urgenciaId: string) => `/cola/urgencia/${urgenciaId}`,
   },
+  personal: {
+    iniciarTurno: '/personal/turno/iniciar',
+    finalizarTurno: '/personal/turno/finalizar',
+  },
+  reportes: {
+    historico: '/reportes/historico',
+    exportar: '/reportes/historico/exportar',
+  },
+  usuarios: {
+    login: '/usuarios/login',
+    list: '/usuarios',
+    byId: (id: string) => `/usuarios/${id}`,
+    auditoria: '/usuarios/auditoria/logs',
+  },
+  privacidad: '/privacidad',
   demo: { reset: '/demo/reset' },
 } as const;
 
 export const POLLING_INTERVALS = {
   urgencias: 15_000,
   cola: 10_000,
+  panel: 15_000,
+  personal: 20_000,
 } as const;
 
 export const QUERY_KEYS = {
   urgencias: ['urgencias'] as const,
   urgencia: (id: string) => ['urgencias', id] as const,
   colaByUrgencia: (id: string) => ['cola', 'urgencia', id] as const,
+  panel: (id: string) => ['panel', id] as const,
+  estadoHistorial: (id: string) => ['estado-historial', id] as const,
+  personalActivos: (id: string) => ['personal-activos', id] as const,
+  personalHistorial: (id: string) => ['personal-historial', id] as const,
+  reportes: (params: string) => ['reportes', params] as const,
+  usuarios: ['usuarios'] as const,
+  usuario: (id: string) => ['usuarios', id] as const,
 } as const;

@@ -119,6 +119,10 @@ export default function InfoScreen() {
           <Pressable onPress={() => router.push('/')} style={styles.mapLink}>
             <Text style={styles.mapLinkText}>Ver mapa de urgencias →</Text>
           </Pressable>
+
+          <Pressable onPress={() => router.push('/privacidad')} style={styles.privacidadLink}>
+            <Text style={styles.privacidadLinkText}>Política de privacidad</Text>
+          </Pressable>
         </ScrollView>
       </View>
     );
@@ -228,6 +232,8 @@ const styles = StyleSheet.create({
   submitBtnText: { ...Typography.bodyBold, color: Colors.white },
   mapLink: { alignItems: 'center', paddingVertical: Spacing.sm },
   mapLinkText: { ...Typography.body, color: Colors.primary },
+  privacidadLink: { alignItems: 'center', paddingVertical: Spacing.xs },
+  privacidadLinkText: { ...Typography.caption, color: Colors.textDisabled },
 
   // Active tracking
   content: { padding: Spacing.md, gap: Spacing.md, paddingBottom: Spacing.xl },

@@ -5,6 +5,10 @@ const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: '/icons/icons8-tablero-48.png' },
   { to: '/urgencias', label: 'Urgencias', icon: '/icons/icons8-hospital-50.png' },
   { to: '/cola', label: 'Colas', icon: '/icons/icons8-salud-48.png' },
+  { to: '/personal', label: 'Personal', icon: '/icons/icons8-cuidado-de-la-salud-64.png' },
+  { to: '/sala-espera', label: 'Sala espera', icon: '/icons/icons8-panel-de-control-100.png' },
+  { to: '/reportes', label: 'Reportes', icon: '/icons/icons8-tablero-48.png' },
+  { to: '/usuarios', label: 'Usuarios', icon: '/icons/icons8-hospital-50.png' },
   { to: '/demo', label: 'Demo', icon: '/icons/icons8-panel-de-control-100.png' },
 ];
 
@@ -31,7 +35,7 @@ export function AppLayout() {
           </div>
         </div>
 
-        <nav style={{ flex: 1, padding: '16px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <nav style={{ flex: 1, padding: '16px 12px', display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto' }}>
           {NAV_ITEMS.map(({ to, label, icon }) => (
             <NavLink
               key={to}

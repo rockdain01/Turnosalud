@@ -1,10 +1,17 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { useUrgencia } from '@/hooks/useUrgencias';
 import { SaturationBadge } from '@/components/urgencias/SaturationBadge';
 import { SkeletonCard } from '@/components/ui/SkeletonCard';
 import { useTrackingStore } from '@/store/trackingStore';
+import { urgenciasService } from '@/services/urgencias';
+
+function getPlatform(): 'ios' | 'android' | 'web' {
+  if (Platform.OS === 'ios') return 'ios';
+  if (Platform.OS === 'android') return 'android';
+  return 'web';
+}
 
 export default function UrgenciaDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -12,6 +19,32 @@ export default function UrgenciaDetailScreen() {
   const tracking = useTrackingStore((s) => s.tracking);
 
   const { data: urgencia, isLoading } = useUrgencia(id);
+
+  async function handleComoLlegar() {
+    if (!urgencia) return;
+
+    urgenciasService.registrarRutaSolicitada(id, getPlatform());
+
+    const { lat, lng } = urgencia.ubicacion;
+    const label = encodeURIComponent(urgencia.nombre);
+
+    let url: string;
+    if (Platform.OS === 'ios') {
+      url = `maps://?daddr=${lat},${lng}&q=${label}`;
+    } else if (Platform.OS === 'android') {
+      url = `google.navigation:q=${lat},${lng}&title=${label}`;
+    } else {
+      url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&destination_place_id=${label}`;
+    }
+
+    const canOpen = await Linking.canOpenURL(url);
+    if (canOpen) {
+      Linking.openURL(url);
+    } else {
+      const fallback = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+      Linking.openURL(fallback);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -51,6 +84,12 @@ export default function UrgenciaDetailScreen() {
         <StatCard emoji="👨‍⚕️" label="Personal" value={String(estadoActual.personalDisponible)} highlight={false} />
         <StatCard emoji="🏥" label="Capacidad" value={String(urgencia.capacidadBase)} highlight={false} />
       </View>
+
+      {/* HU-17: Cómo llegar */}
+      <Pressable style={styles.routeBtn} onPress={handleComoLlegar}>
+        <Text style={styles.routeBtnIcon}>🗺️</Text>
+        <Text style={styles.routeBtnText}>Cómo llegar</Text>
+      </Pressable>
 
       <View style={styles.infoBox}>
         <Text style={styles.infoBoxText}>
@@ -99,6 +138,13 @@ const styles = StyleSheet.create({
   statEmoji: { fontSize: 22 },
   statValue: { ...Typography.h2, color: Colors.textPrimary },
   statLabel: { ...Typography.caption, color: Colors.textSecondary, textAlign: 'center' },
+  routeBtn: {
+    backgroundColor: Colors.surface, borderRadius: Radius.md, padding: Spacing.md,
+    borderWidth: 1, borderColor: Colors.primary,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm,
+  },
+  routeBtnIcon: { fontSize: 20 },
+  routeBtnText: { ...Typography.bodyBold, color: Colors.primary },
   infoBox: {
     backgroundColor: `${Colors.primary}08`, borderRadius: Radius.md, padding: Spacing.md,
     borderWidth: 1, borderColor: `${Colors.primary}20`,
