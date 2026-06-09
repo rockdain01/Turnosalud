@@ -2,6 +2,10 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const connectDB = require("./config/db");
+const swaggerUi = require("swagger-ui-express");
+const yaml = require("js-yaml");
+const fs = require("fs");
+const swaggerDoc = yaml.load(fs.readFileSync("./swagger-turnosalud.yaml", "utf8"));
 
 // Configuración de variables de entorno
 dotenv.config();
@@ -31,6 +35,8 @@ app.use("/privacidad", require("./routes/privacidad.routes"));
 app.get("/", (req, res) => {
   res.json({ message: "API TurnoSalud funcionando" });
 });
+// ── Documentación Swagger ───────────────────────────────────────────────────
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDoc));
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get("/health", async (req, res) => {

@@ -1,0 +1,1367 @@
+openapi: 3.0.3
+info:
+  title: TurnoSalud API
+  description: |
+    API REST para el sistema TurnoSalud — gestión de colas de espera en urgencias hospitalarias de la Región Metropolitana (Chile).
+
+    ## Autenticación
+
+    El sistema usa **dos mecanismos de autenticación** según el módulo:
+
+    ### 1. JWT — `Authorization: Bearer <token>` (módulo de Usuarios)
+    Los endpoints de `/usuarios` requieren un token JWT obtenido mediante `POST /usuarios/login`.
+    El token tiene una validez de **8 horas** y contiene `id`, `rol` y `email` del usuario.
+
+    ### 2. Header `x-role` (módulo de Cola — rutas internas)
+    El endpoint `GET /cola/urgencia/:urgenciaId` usa el middleware `requireRole` que lee directamente
+    el header `x-role` sin verificar firma JWT.
+    > ⚠️ **Nota de seguridad:** este mecanismo no valida criptográficamente el rol declarado.
+    > Se recomienda reemplazarlo por JWT antes de pasar a producción.
+
+    ## Roles disponibles
+    - `paciente`
+    - `personal_medico`
+    - `jefe_turno`
+    - `admin_hospital`
+  version: "1.0.0"
+  contact:
+    name: TurnoSalud
+  license:
+    name: Privado
+
+servers:
+  - url: http://localhost:3000
+    description: Servidor local de desarrollo
+
+tags:
+  - name: General
+    description: Endpoints de salud y estado del servidor
+  - name: Urgencias
+    description: Consulta de urgencias disponibles
+  - name: Cola
+    description: Gestión de la cola de pacientes en urgencias
+  - name: Notificaciones
+    description: Consulta de notificaciones por código de acceso
+  - name: Usuarios
+    description: Autenticación y gestión de usuarios (requiere JWT)
+  - name: Privacidad
+    description: Política de privacidad del sistema
+  - name: Demo
+    description: Endpoints para reiniciar datos de demostración
+  - name: Auditoría
+    description: Logs de auditoría (solo admin_hospital)
+
+paths:
+
+  /:
+    get:
+      tags: [General]
+      summary: Estado de la API
+      description: Verifica que la API esté en funcionamiento.
+      responses:
+        "200":
+          description: API funcionando
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "API TurnoSalud funcionando"
+
+  /health:
+    get:
+      tags: [General]
+      summary: Health check
+      description: Retorna el estado operativo del servidor y la conexión a MongoDB.
+      responses:
+        "200":
+          description: Backend operativo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "500":
+          description: Error interno del servidor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── URGENCIAS ────────────────────────────────────────────────────────────────
+
+  /urgencias:
+    get:
+      tags: [Urgencias]
+      summary: Listar todas las urgencias
+      description: Retorna la lista completa de urgencias con su estado actual (nivelColapso, tiempoEstimado, etc.).
+      responses:
+        "200":
+          description: Lista de urgencias
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Urgencia"
+        "500":
+          description: Error al obtener urgencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /urgencias/{id}:
+    get:
+      tags: [Urgencias]
+      summary: Obtener urgencia por ID
+      description: Retorna el detalle de una urgencia específica.
+      parameters:
+        - $ref: "#/components/parameters/urgenciaId"
+      responses:
+        "200":
+          description: Urgencia encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Urgencia"
+        "400":
+          description: ID de urgencia inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── COLA ─────────────────────────────────────────────────────────────────────
+
+  /cola/ingresar:
+    post:
+      tags: [Cola]
+      summary: Ingresar paciente a la cola
+      description: |
+        Registra un nuevo paciente en la cola de una urgencia. Genera un código de acceso único.
+        Recalcula el estado de la urgencia y actualiza los tiempos de todos los pacientes activos.
+        Si el tiempo estimado es ≤ 15 minutos, crea automáticamente una notificación de atención próxima.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngresarPacienteRequest"
+      responses:
+        "201":
+          description: Paciente ingresado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngresarPacienteResponse"
+        "400":
+          description: ID de urgencia inválido o triage fuera de rango (1–5)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error ingresando paciente a cola
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cola/{codigoAcceso}:
+    get:
+      tags: [Cola]
+      summary: Consultar estado de espera del paciente
+      description: |
+        Retorna el estado actual del paciente en la cola usando su código de acceso.
+        Incluye posición en cola y total de pacientes activos si el paciente está en espera o próximo.
+      parameters:
+        - $ref: "#/components/parameters/codigoAcceso"
+      responses:
+        "200":
+          description: Estado del paciente en cola
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PacienteColaDetalle"
+        "404":
+          description: Código de acceso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error obteniendo estado de espera
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cola/{codigoAcceso}/actualizar:
+    put:
+      tags: [Cola]
+      summary: Actualizar tiempo de espera del paciente
+      description: |
+        Reduce aleatoriamente entre 5 y 15 minutos el tiempo estimado del paciente.
+        Actualiza su estado (en_espera / proximo / atendido) y recalcula el estado de la urgencia.
+        Crea una notificación de atención próxima si el nuevo tiempo es ≤ 15 minutos (si aún no existe una).
+      parameters:
+        - $ref: "#/components/parameters/codigoAcceso"
+      responses:
+        "200":
+          description: Tiempo actualizado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActualizarTiempoResponse"
+        "404":
+          description: Código de acceso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error actualizando tiempo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cola/{codigoAcceso}/atender:
+    put:
+      tags: [Cola]
+      summary: Marcar paciente como atendido
+      description: |
+        Cambia el estado del paciente a `atendido` y pone su tiempo estimado en 0.
+        Recalcula el estado de la urgencia y la cola completa.
+      parameters:
+        - $ref: "#/components/parameters/codigoAcceso"
+      responses:
+        "200":
+          description: Paciente atendido correctamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AtenderPacienteResponse"
+        "404":
+          description: Código de acceso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error atendiendo paciente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cola/{urgenciaId}/aumentar-espera:
+    put:
+      tags: [Cola]
+      summary: Aumentar tiempo de espera masivamente
+      description: |
+        Aumenta el tiempo estimado de todos los pacientes activos de una urgencia.
+        Si el aumento es > 20 minutos, envía notificaciones de tipo `aumento_espera` (máximo una cada 15 minutos por paciente).
+      parameters:
+        - name: urgenciaId
+          in: path
+          required: true
+          description: ID de la urgencia (MongoDB ObjectId)
+          schema:
+            type: string
+            example: "6650a1b2c3d4e5f6a7b8c9d0"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AumentarEsperaRequest"
+      responses:
+        "200":
+          description: Tiempo aumentado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AumentarEsperaResponse"
+        "400":
+          description: ID de urgencia inválido o mensaje vacío
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error aumentando tiempo de espera
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cola/urgencia/{urgenciaId}:
+    get:
+      tags: [Cola]
+      summary: Ver cola completa de una urgencia
+      description: |
+        Lista todos los pacientes de una urgencia (activos e histórico).
+
+        **Autenticación:** header `x-role` (middleware `requireRole`).
+        Roles permitidos: `jefe_turno`, `admin_hospital`.
+
+        > ⚠️ Este endpoint **no usa JWT**. El rol se declara directamente en el header `x-role`
+        > sin verificación criptográfica. Se recomienda migrarlo a `BearerAuth` antes de producción.
+
+        Los pacientes activos están ordenados por: estado → triage → tiempo estimado → hora de ingreso.
+      security:
+        - XRoleAuth: []
+      parameters:
+        - name: urgenciaId
+          in: path
+          required: true
+          description: ID de la urgencia (MongoDB ObjectId)
+          schema:
+            type: string
+            example: "6650a1b2c3d4e5f6a7b8c9d0"
+        - name: x-role
+          in: header
+          required: true
+          description: Rol del usuario que realiza la petición. Valores aceptados — `jefe_turno`, `admin_hospital`.
+          schema:
+            type: string
+            enum: [jefe_turno, admin_hospital]
+            example: "jefe_turno"
+      responses:
+        "200":
+          description: Cola de la urgencia
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ColaUrgenciaResponse"
+        "400":
+          description: ID de urgencia inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Header x-role no enviado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Rol no enviado. Debes incluir el header x-role."
+        "403":
+          description: El rol declarado no tiene permiso para esta acción
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  rolRecibido:
+                    type: string
+                  rolesPermitidos:
+                    type: array
+                    items:
+                      type: string
+              example:
+                error: "No tienes permiso para realizar esta acción."
+                rolRecibido: "personal_medico"
+                rolesPermitidos: ["jefe_turno", "admin_hospital"]
+        "404":
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error obteniendo cola
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cola/urgencia/{urgenciaId}/mensaje-masivo:
+    post:
+      tags: [Cola]
+      summary: Enviar mensaje masivo a pacientes activos
+      description: |
+        Crea una notificación para todos los pacientes activos (`en_espera` o `proximo`) de la urgencia.
+      parameters:
+        - name: urgenciaId
+          in: path
+          required: true
+          description: ID de la urgencia (MongoDB ObjectId)
+          schema:
+            type: string
+            example: "6650a1b2c3d4e5f6a7b8c9d0"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MensajeMasivoRequest"
+      responses:
+        "200":
+          description: Mensaje masivo enviado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MensajeMasivoResponse"
+        "400":
+          description: ID inválido o mensaje vacío
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Urgencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error enviando mensaje
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── NOTIFICACIONES ───────────────────────────────────────────────────────────
+
+  /notificaciones/{codigoAcceso}:
+    get:
+      tags: [Notificaciones]
+      summary: Obtener notificaciones de un paciente
+      description: Retorna todas las notificaciones asociadas al código de acceso, ordenadas por fecha (más reciente primero).
+      parameters:
+        - $ref: "#/components/parameters/codigoAcceso"
+      responses:
+        "200":
+          description: Lista de notificaciones
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notificacion"
+        "500":
+          description: Error obteniendo notificaciones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── USUARIOS / AUTH ──────────────────────────────────────────────────────────
+
+  /usuarios/login:
+    post:
+      tags: [Usuarios]
+      summary: Iniciar sesión
+      description: Autentica un usuario con email y password. Retorna un JWT válido por 8 horas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login exitoso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          description: Email y/o password faltantes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Credenciales inválidas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error al iniciar sesión
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /usuarios:
+    get:
+      tags: [Usuarios]
+      summary: Listar todos los usuarios
+      description: "**Requiere rol:** `admin_hospital`. Retorna todos los usuarios sin incluir el campo password."
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Lista de usuarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Usuario"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "500":
+          description: Error al obtener usuarios
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags: [Usuarios]
+      summary: Crear usuario
+      description: "**Requiere rol:** `admin_hospital`. Crea un nuevo usuario y registra log de auditoría."
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrearUsuarioRequest"
+      responses:
+        "201":
+          description: Usuario creado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrearUsuarioResponse"
+        "400":
+          description: Campos requeridos faltantes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "409":
+          description: Ya existe un usuario con ese email
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error al crear usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /usuarios/{id}:
+    get:
+      tags: [Usuarios]
+      summary: Obtener usuario por ID
+      description: "**Requiere rol:** `admin_hospital`."
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/userId"
+      responses:
+        "200":
+          description: Usuario encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Usuario"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: Usuario no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error al obtener usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    put:
+      tags: [Usuarios]
+      summary: Editar usuario
+      description: "**Requiere rol:** `admin_hospital`. Si se envía password, el hook pre-save lo hashea automáticamente."
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/userId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditarUsuarioRequest"
+      responses:
+        "200":
+          description: Usuario actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditarUsuarioResponse"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: Usuario no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error al actualizar usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags: [Usuarios]
+      summary: Desactivar usuario (soft delete)
+      description: "**Requiere rol:** `admin_hospital`. No elimina el registro, solo marca `activo: false`."
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/userId"
+      responses:
+        "200":
+          description: Usuario desactivado correctamente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje:
+                    type: string
+                    example: "Usuario desactivado correctamente."
+                  usuario:
+                    $ref: "#/components/schemas/Usuario"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: Usuario no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Error al desactivar usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── AUDITORÍA ────────────────────────────────────────────────────────────────
+
+  /usuarios/auditoria/logs:
+    get:
+      tags: [Auditoría]
+      summary: Ver logs de auditoría
+      description: |
+        **Requiere rol:** `admin_hospital`.
+        Retorna hasta 200 logs ordenados del más reciente al más antiguo.
+        Soporta filtros opcionales por acción y rango de fechas.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: accion
+          in: query
+          description: Filtrar por tipo de acción (ej. `ingreso_cola`, `atendido`, `creacion_usuario`)
+          schema:
+            type: string
+        - name: desde
+          in: query
+          description: Fecha de inicio (ISO 8601)
+          schema:
+            type: string
+            format: date-time
+            example: "2025-01-01T00:00:00Z"
+        - name: hasta
+          in: query
+          description: Fecha de fin (ISO 8601)
+          schema:
+            type: string
+            format: date-time
+            example: "2025-12-31T23:59:59Z"
+      responses:
+        "200":
+          description: Lista de logs de auditoría
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditoriaLog"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "500":
+          description: Error al obtener logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── PRIVACIDAD ───────────────────────────────────────────────────────────────
+
+  /privacidad:
+    get:
+      tags: [Privacidad]
+      summary: Política de privacidad
+      description: Retorna la política de privacidad del sistema conforme a la Ley 19.628 (Chile).
+      responses:
+        "200":
+          description: Política de privacidad
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoliticaPrivacidad"
+
+  # ─── DEMO ─────────────────────────────────────────────────────────────────────
+
+  /demo/reset:
+    post:
+      tags: [Demo]
+      summary: Reiniciar datos de demostración
+      description: |
+        ⚠️ **PELIGROSO EN PRODUCCIÓN.** Elimina todas las urgencias, pacientes y notificaciones,
+        y vuelve a cargar los datos iniciales del archivo `urgenciasRM.js`.
+        Usar solo en entornos de desarrollo o demo.
+      responses:
+        "200":
+          description: Demo reiniciada correctamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DemoResetResponse"
+        "500":
+          description: Error reiniciando demo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+# ─── COMPONENTS ───────────────────────────────────────────────────────────────
+
+components:
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "Token JWT obtenido en `POST /usuarios/login`. Formato: `Bearer <token>`"
+
+    XRoleAuth:
+      type: apiKey
+      in: header
+      name: x-role
+      description: |
+        Header con el rol del usuario. Usado por el middleware `requireRole` en rutas de cola internas.
+        Valores aceptados: `jefe_turno`, `admin_hospital`.
+        > ⚠️ No verifica firma JWT — cualquier cliente puede declarar cualquier rol. Solo apto para entornos controlados o demo.
+
+  parameters:
+    codigoAcceso:
+      name: codigoAcceso
+      in: path
+      required: true
+      description: Código de acceso único del paciente (6 caracteres alfanuméricos en mayúsculas)
+      schema:
+        type: string
+        example: "A1B2C3"
+
+    urgenciaId:
+      name: id
+      in: path
+      required: true
+      description: ID de la urgencia (MongoDB ObjectId)
+      schema:
+        type: string
+        example: "6650a1b2c3d4e5f6a7b8c9d0"
+
+    userId:
+      name: id
+      in: path
+      required: true
+      description: ID del usuario (MongoDB ObjectId)
+      schema:
+        type: string
+        example: "6650a1b2c3d4e5f6a7b8c9d0"
+
+  responses:
+    NoAutenticado:
+      description: Token no proporcionado o inválido
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    SinPermiso:
+      description: El rol del usuario no tiene permiso para esta acción
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Descripción del error"
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "ok"
+        mensaje:
+          type: string
+          example: "TurnoSalud backend operativo"
+        service:
+          type: string
+          example: "TurnoSalud API"
+        database:
+          type: string
+          enum: [connected, disconnected]
+          example: "connected"
+        timestamp:
+          type: string
+          format: date-time
+
+    EstadoActual:
+      type: object
+      properties:
+        nivelColapso:
+          type: string
+          enum: [disponible, saturada, colapsada, sin_informacion]
+          example: "saturada"
+        pacientesEnEspera:
+          type: integer
+          example: 22
+        personalDisponible:
+          type: integer
+          example: 4
+        tiempoEstimado:
+          type: integer
+          description: Tiempo estimado de espera en minutos
+          example: 45
+        ultimaActualizacion:
+          type: string
+          format: date-time
+
+    Urgencia:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: "6650a1b2c3d4e5f6a7b8c9d0"
+        nombre:
+          type: string
+          example: "Hospital Barros Luco Trudeau"
+        direccion:
+          type: string
+          example: "Gran Avenida 3204"
+        comuna:
+          type: string
+          example: "San Miguel"
+        ubicacion:
+          type: object
+          properties:
+            lat:
+              type: number
+              example: -33.492
+            lng:
+              type: number
+              example: -70.649
+        capacidadBase:
+          type: integer
+          example: 70
+        estadoActual:
+          $ref: "#/components/schemas/EstadoActual"
+
+    PacienteCola:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: "6650b1c2d3e4f5a6b7c8d9e0"
+        urgenciaId:
+          type: string
+          example: "6650a1b2c3d4e5f6a7b8c9d0"
+        codigoAcceso:
+          type: string
+          example: "A1B2C3"
+        triage:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 3
+        horaIngreso:
+          type: string
+          format: date-time
+        tiempoEstimado:
+          type: integer
+          description: Tiempo estimado de atención en minutos
+          example: 25
+        estado:
+          type: string
+          enum: [en_espera, proximo, atendido, cancelado]
+          example: "en_espera"
+        ultimaActualizacion:
+          type: string
+          format: date-time
+
+    PacienteColaDetalle:
+      allOf:
+        - $ref: "#/components/schemas/PacienteCola"
+        - type: object
+          properties:
+            posicionEnCola:
+              type: integer
+              nullable: true
+              example: 4
+            totalEnCola:
+              type: integer
+              nullable: true
+              example: 12
+
+    Notificacion:
+      type: object
+      properties:
+        _id:
+          type: string
+        codigoAcceso:
+          type: string
+          example: "A1B2C3"
+        tipo:
+          type: string
+          enum: [atencion_proxima, aumento_espera, info]
+          example: "atencion_proxima"
+        mensaje:
+          type: string
+          example: "Tu atención está próxima. Dirígete a la sala de espera."
+        leida:
+          type: boolean
+          default: false
+        fechaEnvio:
+          type: string
+          format: date-time
+
+    Usuario:
+      type: object
+      properties:
+        _id:
+          type: string
+        nombre:
+          type: string
+          example: "Dr. Juan Pérez"
+        email:
+          type: string
+          format: email
+          example: "jperez@hospital.cl"
+        rol:
+          type: string
+          enum: [paciente, personal_medico, jefe_turno, admin_hospital]
+          example: "personal_medico"
+        activo:
+          type: boolean
+          example: true
+        urgenciaAsignada:
+          type: object
+          nullable: true
+          properties:
+            _id:
+              type: string
+            nombre:
+              type: string
+            comuna:
+              type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AuditoriaLog:
+      type: object
+      properties:
+        _id:
+          type: string
+        codigoAcceso:
+          type: string
+          example: "A1B2C3"
+        accion:
+          type: string
+          example: "ingreso_cola"
+        urgenciaId:
+          type: object
+          nullable: true
+          properties:
+            _id:
+              type: string
+            nombre:
+              type: string
+            comuna:
+              type: string
+        detalle:
+          type: string
+          example: "Rol asignado: personal_medico"
+        realizadoPor:
+          type: string
+          enum: [sistema, personal_medico, jefe_turno, admin_hospital, paciente]
+          example: "admin_hospital"
+        ip:
+          type: string
+          nullable: true
+          example: "192.168.1.1"
+        createdAt:
+          type: string
+          format: date-time
+
+    PoliticaPrivacidad:
+      type: object
+      properties:
+        titulo:
+          type: string
+          example: "Política de Privacidad y Protección de Datos — TurnoSalud"
+        version:
+          type: string
+          example: "1.0"
+        fechaVigencia:
+          type: string
+          example: "2025-01-01"
+        leyAplicable:
+          type: string
+          example: "Ley 19.628 de Protección de Datos Personales (Chile)"
+        secciones:
+          type: array
+          items:
+            type: object
+            properties:
+              titulo:
+                type: string
+              contenido:
+                type: string
+
+    # ─── Request / Response Schemas ──────────────────────────────────────────
+
+    IngresarPacienteRequest:
+      type: object
+      required: [urgenciaId, triage]
+      properties:
+        urgenciaId:
+          type: string
+          description: ID de la urgencia (MongoDB ObjectId)
+          example: "6650a1b2c3d4e5f6a7b8c9d0"
+        triage:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Nivel de triage del paciente (1 = más crítico, 5 = menos urgente)
+          example: 3
+
+    IngresarPacienteResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Paciente ingresado correctamente a la cola"
+        paciente:
+          $ref: "#/components/schemas/PacienteCola"
+        estadoUrgencia:
+          $ref: "#/components/schemas/EstadoActual"
+        notificacion:
+          $ref: "#/components/schemas/Notificacion"
+          nullable: true
+
+    ActualizarTiempoResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Tiempo de espera actualizado correctamente"
+        tiempoAnterior:
+          type: integer
+          example: 30
+        tiempoNuevo:
+          type: integer
+          example: 18
+        estado:
+          type: string
+          enum: [en_espera, proximo, atendido]
+          example: "proximo"
+        estadoUrgencia:
+          $ref: "#/components/schemas/EstadoActual"
+        paciente:
+          $ref: "#/components/schemas/PacienteCola"
+        notificacion:
+          $ref: "#/components/schemas/Notificacion"
+          nullable: true
+
+    AtenderPacienteResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Paciente atendido correctamente"
+        paciente:
+          $ref: "#/components/schemas/PacienteCola"
+        estadoUrgencia:
+          $ref: "#/components/schemas/EstadoActual"
+
+    AumentarEsperaRequest:
+      type: object
+      properties:
+        minutos:
+          type: integer
+          description: Minutos a aumentar. Si no se envía, se usa 10 por defecto.
+          example: 25
+        motivo:
+          type: string
+          description: Motivo del aumento (incluido en la notificación si aplica)
+          example: "Llegada de múltiples pacientes graves"
+
+    AumentarEsperaResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Tiempo de espera aumentado por saturación"
+        aumentoMinutos:
+          type: integer
+          example: 25
+        pacientesAfectados:
+          type: integer
+          example: 15
+        notificacionesCreadas:
+          type: integer
+          example: 10
+        pacientes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PacienteCola"
+
+    ColaUrgenciaResponse:
+      type: object
+      properties:
+        urgencia:
+          type: object
+          properties:
+            id:
+              type: string
+            nombre:
+              type: string
+            comuna:
+              type: string
+            estadoActual:
+              $ref: "#/components/schemas/EstadoActual"
+        resumen:
+          type: object
+          properties:
+            totalPacientesHistorico:
+              type: integer
+            pacientesActivos:
+              type: integer
+            pacientesAtendidos:
+              type: integer
+        criterioOrden:
+          type: string
+        pacientesActivos:
+          type: array
+          items:
+            $ref: "#/components/schemas/PacienteCola"
+        pacientesAtendidos:
+          type: array
+          items:
+            $ref: "#/components/schemas/PacienteCola"
+        pacientes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PacienteCola"
+
+    MensajeMasivoRequest:
+      type: object
+      required: [mensaje]
+      properties:
+        mensaje:
+          type: string
+          example: "Por favor permanezcan en el área de espera. Pronto serán atendidos."
+        tipo:
+          type: string
+          enum: [atencion_proxima, aumento_espera, info]
+          default: info
+          example: "info"
+
+    MensajeMasivoResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Mensaje masivo enviado correctamente"
+        urgencia:
+          type: string
+          example: "Hospital Barros Luco Trudeau"
+        pacientesNotificados:
+          type: integer
+          example: 22
+        contenido:
+          type: string
+          example: "Por favor permanezcan en el área de espera."
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: "admin@hospital.cl"
+        password:
+          type: string
+          format: password
+          example: "mi_password_seguro"
+
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT válido por 8 horas
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        usuario:
+          type: object
+          properties:
+            id:
+              type: string
+            nombre:
+              type: string
+            email:
+              type: string
+            rol:
+              type: string
+
+    CrearUsuarioRequest:
+      type: object
+      required: [nombre, email, password, rol]
+      properties:
+        nombre:
+          type: string
+          example: "Dra. María Soto"
+        email:
+          type: string
+          format: email
+          example: "msoto@hospital.cl"
+        password:
+          type: string
+          format: password
+          minLength: 6
+          example: "password123"
+        rol:
+          type: string
+          enum: [paciente, personal_medico, jefe_turno, admin_hospital]
+          example: "personal_medico"
+        urgenciaAsignada:
+          type: string
+          nullable: true
+          description: ID de urgencia asignada (opcional)
+          example: "6650a1b2c3d4e5f6a7b8c9d0"
+
+    CrearUsuarioResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Usuario creado correctamente."
+        usuario:
+          $ref: "#/components/schemas/Usuario"
+
+    EditarUsuarioRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 6
+        rol:
+          type: string
+          enum: [paciente, personal_medico, jefe_turno, admin_hospital]
+        activo:
+          type: boolean
+        urgenciaAsignada:
+          type: string
+          nullable: true
+
+    EditarUsuarioResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Usuario actualizado."
+        usuario:
+          $ref: "#/components/schemas/Usuario"
+
+    DemoResetResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: "Demo reiniciada correctamente"
+        urgenciasCreadas:
+          type: integer
+          example: 18
+        pacientesCreados:
+          type: integer
+          example: 463
