@@ -11,28 +11,50 @@ const { verificarToken, requireRolJWT } = require("../middlewares/authJWT");
 // POST /usuarios/login
 router.post("/login", async (req, res) => {
   try {
+    console.log("========== LOGIN ==========");
+    console.log("Body recibido:", req.body);
+
     const { email, password } = req.body;
 
     if (!email || !password) {
-      return res.status(400).json({ error: "Email y password son requeridos." });
+      console.log("Faltan email o password");
+      return res.status(400).json({
+        error: "Email y password son requeridos."
+      });
     }
 
-    // ✅ CAMBIO 2: Se elimina la doble consulta a MongoDB.
-    // La primera consulta con .select("+password") ya trae el password disponible,
-    // por lo que la segunda consulta con .lean() era completamente redundante.
-    const usuario = await Usuario.findOne({ email, activo: true }).select("+password");
+    const usuario = await Usuario.findOne({
+      email,
+      activo: true
+    }).select("+password");
+
+    console.log("Usuario encontrado:", usuario);
+
     if (!usuario) {
-      return res.status(401).json({ error: "Credenciales inválidas." });
+      console.log("Usuario no encontrado");
+      return res.status(401).json({
+        error: "Credenciales inválidas."
+      });
     }
 
-    const passwordValido = await bcrypt.compare(password, usuario.password);
+    console.log("Password almacenada:", usuario.password);
+
+    const passwordValido = await bcrypt.compare(
+      password,
+      usuario.password
+    );
+
+    console.log("Password válida:", passwordValido);
+
     if (!passwordValido) {
-      return res.status(401).json({ error: "Credenciales inválidas." });
+      console.log("Password incorrecta");
+      return res.status(401).json({
+        error: "Credenciales inválidas."
+      });
     }
 
-    // ✅ CAMBIO 3: Se agrega urgenciaAsignada al payload del JWT.
-    // Esto permite que los middlewares de cola.routes.js puedan validar
-    // el acceso por hospital sin hacer una consulta extra a la BD en cada request.
+    console.log("JWT_SECRET:", process.env.JWT_SECRET);
+
     const token = jwt.sign(
       {
         id: usuario._id,
@@ -44,9 +66,9 @@ router.post("/login", async (req, res) => {
       { expiresIn: "8h" }
     );
 
-    // ✅ CAMBIO 4: Se agrega urgenciaAsignada en la respuesta al frontend
-    // para que pueda saber a qué hospital pertenece el usuario logueado.
-    res.json({
+    console.log("Token generado:", token);
+
+    const respuesta = {
       token,
       usuario: {
         id: usuario._id,
@@ -55,10 +77,20 @@ router.post("/login", async (req, res) => {
         rol: usuario.rol,
         urgenciaAsignada: usuario.urgenciaAsignada ?? null,
       },
-    });
+    };
+
+    console.log("Respuesta enviada:", respuesta);
+
+    return res.json(respuesta);
+
   } catch (err) {
+    console.error("ERROR LOGIN:");
     console.error(err);
-    res.status(500).json({ error: "Error al iniciar sesión." });
+
+    return res.status(500).json({
+      error: "Error al iniciar sesión.",
+      detalle: err.message
+    });
   }
 });
 
