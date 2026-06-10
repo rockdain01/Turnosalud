@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import { NotificacionItem } from '@/components/cola/NotificacionItem';
 import { QueueStatusCard } from '@/components/cola/QueueStatusCard';
 import { SkeletonCard } from '@/components/ui/SkeletonCard';
@@ -65,6 +66,18 @@ export default function InfoScreen() {
       });
 
       setCodigo('');
+
+      void (async () => {
+        try {
+          const { status } = await Notifications.requestPermissionsAsync();
+          if (status === 'granted') {
+            const { data: token } = await Notifications.getExpoPushTokenAsync();
+            await colaService.registerPushToken(trimmed, token);
+          }
+        } catch {
+          // push unavailable without EAS projectId; silent fail
+        }
+      })();
     } catch {
       setCodeError('Código no encontrado. Verifica el código entregado por el personal.');
     } finally {
@@ -118,6 +131,10 @@ export default function InfoScreen() {
 
           <Pressable onPress={() => router.push('/')} style={styles.mapLink}>
             <Text style={styles.mapLinkText}>Ver mapa de urgencias →</Text>
+          </Pressable>
+
+          <Pressable onPress={() => router.push('/privacidad')} style={styles.privacidadLink}>
+            <Text style={styles.privacidadLinkText}>Política de privacidad</Text>
           </Pressable>
         </ScrollView>
       </View>
@@ -228,6 +245,8 @@ const styles = StyleSheet.create({
   submitBtnText: { ...Typography.bodyBold, color: Colors.white },
   mapLink: { alignItems: 'center', paddingVertical: Spacing.sm },
   mapLinkText: { ...Typography.body, color: Colors.primary },
+  privacidadLink: { alignItems: 'center', paddingVertical: Spacing.xs },
+  privacidadLinkText: { ...Typography.caption, color: Colors.textDisabled },
 
   // Active tracking
   content: { padding: Spacing.md, gap: Spacing.md, paddingBottom: Spacing.xl },

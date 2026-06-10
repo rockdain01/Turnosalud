@@ -4,12 +4,14 @@ import {
   useAtenderPaciente,
   useAumentarEspera,
   useColaByUrgencia,
+  useEnviarMensajeMasivo,
   useIngresarPaciente,
   useUrgencias,
 } from '@/hooks/useUrgencias';
 import type { NivelColapso } from '@/types';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { authStore } from '@/store/auth';
 
 const MOTIVOS_PREDETERMINADOS = [
   'Alta demanda de pacientes',
@@ -29,19 +31,27 @@ const TRIAGE_OPTIONS = [
 ];
 
 export function Cola() {
+  const user = authStore.getUser();
+  const isRestricted = user?.rol !== 'admin_sistema';
   const [searchParams, setSearchParams] = useSearchParams();
   const [motivoEspera, setMotivoEspera] = useState('');
   const [motivoCustom, setMotivoCustom] = useState(false);
   const [minutosEspera, setMinutosEspera] = useState(10);
   const [selectedTriage, setSelectedTriage] = useState<number | null>(null);
   const [codigoGenerado, setCodigoGenerado] = useState<string | null>(null);
+  const [mensajeMasivo, setMensajeMasivo] = useState('');
+  const [tipoMensaje, setTipoMensaje] = useState('info');
+  const [mensajeEnviado, setMensajeEnviado] = useState<string | null>(null);
 
-  const urgenciaId = searchParams.get('urgenciaId') ?? '';
+  const urgenciaId = isRestricted
+    ? (user?.urgenciaAsignada ?? '')
+    : (searchParams.get('urgenciaId') ?? '');
   const { data: urgencias } = useUrgencias();
   const { data: colaData, isLoading } = useColaByUrgencia(urgenciaId || null);
   const atender = useAtenderPaciente();
   const aumentar = useAumentarEspera();
   const ingresar = useIngresarPaciente();
+  const enviarMasivo = useEnviarMensajeMasivo();
 
   const urgenciaSelected = urgencias?.find((u) => u._id === urgenciaId);
 
@@ -61,22 +71,24 @@ export function Cola() {
         </p>
       </div>
 
-      <div style={{ marginBottom: 20 }}>
-        <select
-          value={urgenciaId}
-          onChange={(e) => { setSearchParams({ urgenciaId: e.target.value }); setCodigoGenerado(null); }}
-          style={{
-            padding: '10px 16px', borderRadius: 10, border: `1px solid ${colors.border}`,
-            fontSize: 14, color: colors.textPrimary, background: colors.surface,
-            minWidth: 280, cursor: 'pointer',
-          }}
-        >
-          <option value="">— Seleccionar urgencia —</option>
-          {urgencias?.map((u) => (
-            <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
-          ))}
-        </select>
-      </div>
+      {!isRestricted && (
+        <div style={{ marginBottom: 20 }}>
+          <select
+            value={urgenciaId}
+            onChange={(e) => { setSearchParams({ urgenciaId: e.target.value }); setCodigoGenerado(null); }}
+            style={{
+              padding: '10px 16px', borderRadius: 10, border: `1px solid ${colors.border}`,
+              fontSize: 14, color: colors.textPrimary, background: colors.surface,
+              minWidth: 280, cursor: 'pointer',
+            }}
+          >
+            <option value="">— Seleccionar urgencia —</option>
+            {urgencias?.map((u) => (
+              <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {urgenciaId && urgenciaSelected && (
         <div style={{ display: 'grid', gap: 20 }}>
@@ -224,6 +236,59 @@ export function Cola() {
               >
                 Aumentar espera
               </button>
+            </div>
+          </div>
+
+          {/* Mensaje masivo */}
+          <div style={{ background: colors.surface, borderRadius: 16, padding: 20, border: `1px solid ${colors.border}` }}>
+            <h2 style={{ fontSize: 16, fontWeight: 700, color: colors.textPrimary, marginBottom: 16 }}>
+              Mensaje a pacientes en espera
+            </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <textarea
+                value={mensajeMasivo}
+                onChange={(e) => { setMensajeMasivo(e.target.value); setMensajeEnviado(null); }}
+                placeholder="Redacta tu mensaje para todos los pacientes en espera..."
+                rows={3}
+                style={{
+                  padding: '10px 14px', borderRadius: 8, border: `1px solid ${colors.border}`,
+                  fontSize: 14, color: colors.textPrimary, background: colors.background,
+                  resize: 'vertical', fontFamily: 'inherit',
+                }}
+              />
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <select
+                  value={tipoMensaje}
+                  onChange={(e) => setTipoMensaje(e.target.value)}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14, color: colors.textPrimary, background: colors.surface }}
+                >
+                  <option value="info">Informativo</option>
+                  <option value="aumento_espera">Aumento de espera</option>
+                  <option value="atencion_proxima">Atención próxima</option>
+                </select>
+                <button
+                  onClick={async () => {
+                    if (!mensajeMasivo.trim() || !urgenciaId) return;
+                    const res = await enviarMasivo.mutateAsync({ urgenciaId, mensaje: mensajeMasivo.trim(), tipo: tipoMensaje });
+                    setMensajeEnviado(`Mensaje enviado a ${res.pacientesNotificados} pacientes`);
+                    setMensajeMasivo('');
+                  }}
+                  disabled={!mensajeMasivo.trim() || enviarMasivo.isPending}
+                  style={{
+                    padding: '8px 18px', background: colors.primary, color: colors.white,
+                    border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                    opacity: !mensajeMasivo.trim() || enviarMasivo.isPending ? 0.5 : 1,
+                  }}
+                >
+                  {enviarMasivo.isPending ? 'Enviando...' : 'Enviar mensaje'}
+                </button>
+              </div>
+              {mensajeEnviado && (
+                <p style={{ fontSize: 13, color: colors.saturation.disponible, margin: 0 }}>{mensajeEnviado}</p>
+              )}
+              {enviarMasivo.isError && (
+                <p style={{ fontSize: 13, color: colors.saturation.colapsada, margin: 0 }}>Error al enviar mensaje.</p>
+              )}
             </div>
           </div>
 

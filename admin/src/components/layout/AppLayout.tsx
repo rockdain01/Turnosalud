@@ -1,14 +1,35 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { colors } from '@/constants/theme';
+import { authStore } from '@/store/auth';
+
+const ROL_LABEL: Record<string, string> = {
+  personal_medico: 'Personal médico',
+  jefe_turno: 'Jefe de turno',
+  admin_hospital: 'Admin hospital',
+  admin_sistema: 'Admin sistema',
+};
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: '/icons/icons8-tablero-48.png' },
-  { to: '/urgencias', label: 'Urgencias', icon: '/icons/icons8-hospital-50.png' },
-  { to: '/cola', label: 'Colas', icon: '/icons/icons8-salud-48.png' },
-  { to: '/demo', label: 'Demo', icon: '/icons/icons8-panel-de-control-100.png' },
+  { to: '/', label: 'Dashboard', icon: '/icons/icons8-tablero-48.png',        roles: ['jefe_turno', 'admin_hospital', 'admin_sistema'] },
+  { to: '/urgencias', label: 'Urgencias', icon: '/icons/icons8-hospital-50.png', roles: ['admin_hospital', 'admin_sistema'] },
+  { to: '/cola', label: 'Colas', icon: '/icons/icons8-salud-48.png',           roles: ['personal_medico', 'jefe_turno', 'admin_hospital', 'admin_sistema'] },
+  { to: '/personal', label: 'Personal', icon: '/icons/icons8-cuidado-de-la-salud-64.png', roles: ['jefe_turno', 'admin_hospital', 'admin_sistema'] },
+  { to: '/sala-espera', label: 'Sala espera', icon: '/icons/icons8-panel-de-control-100.png', roles: ['personal_medico', 'jefe_turno', 'admin_hospital', 'admin_sistema'] },
+  { to: '/reportes', label: 'Reportes', icon: '/icons/icons8-tablero-48.png', roles: ['admin_sistema'] },
+  { to: '/usuarios', label: 'Usuarios', icon: '/icons/icons8-hospital-50.png', roles: ['admin_sistema'] },
+  { to: '/demo', label: 'Demo', icon: '/icons/icons8-panel-de-control-100.png', roles: ['admin_sistema'] },
 ];
 
 export function AppLayout() {
+  const navigate = useNavigate();
+  const user = authStore.getUser();
+  const visibleItems = NAV_ITEMS.filter(item => user && item.roles.includes(user.rol));
+
+  function handleLogout() {
+    authStore.clear();
+    navigate('/login', { replace: true });
+  }
+
   return (
     <div style={{ display: 'flex', minHeight: '100vh' }}>
       <aside style={{
@@ -31,8 +52,8 @@ export function AppLayout() {
           </div>
         </div>
 
-        <nav style={{ flex: 1, padding: '16px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {NAV_ITEMS.map(({ to, label, icon }) => (
+        <nav style={{ flex: 1, padding: '16px 12px', display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto' }}>
+          {visibleItems.map(({ to, label, icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -53,9 +74,27 @@ export function AppLayout() {
         </nav>
 
         <div style={{ padding: '16px 20px', borderTop: `1px solid ${colors.border}` }}>
-          <div style={{ fontSize: 11, color: colors.textDisabled }}>
-            Polling activo · 15s
-          </div>
+          {user && (
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: colors.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {user.nombre}
+              </div>
+              <div style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                {ROL_LABEL[user.rol] ?? user.rol}
+              </div>
+            </div>
+          )}
+          <button
+            onClick={handleLogout}
+            style={{
+              width: '100%', padding: '8px 12px', background: 'transparent',
+              border: `1px solid ${colors.border}`, borderRadius: 8,
+              cursor: 'pointer', fontSize: 13, color: colors.textSecondary,
+              textAlign: 'left',
+            }}
+          >
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 
