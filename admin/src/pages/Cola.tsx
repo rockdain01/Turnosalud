@@ -67,9 +67,18 @@ export function Cola() {
       <div style={{ marginBottom: 28 }}>
         <h1 style={{ fontSize: 24, fontWeight: 700, color: colors.textPrimary }}>Gestión de Colas</h1>
         <p style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
-          Selecciona una urgencia para ver y gestionar su cola
+          {isRestricted ? 'Cola de tu urgencia asignada' : 'Selecciona una urgencia para ver y gestionar su cola'}
         </p>
       </div>
+
+      {isRestricted && !urgenciaId && (
+        <div style={{
+          background: '#FFF3CD', border: '1px solid #FFC107', borderRadius: 12,
+          padding: '16px 20px', color: '#856404', fontSize: 14,
+        }}>
+          No tienes urgencia asignada. Contacta al administrador del sistema.
+        </div>
+      )}
 
       {!isRestricted && (
         <div style={{ marginBottom: 20 }}>

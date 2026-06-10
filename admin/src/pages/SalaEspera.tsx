@@ -194,28 +194,39 @@ export function SalaEspera() {
         </p>
       </div>
 
+      {isRestricted && !urgenciaId && (
+        <div style={{
+          background: '#FFF3CD', border: '1px solid #FFC107', borderRadius: 12,
+          padding: '16px 20px', color: '#856404', fontSize: 14, marginBottom: 20,
+        }}>
+          No tienes urgencia asignada. Contacta al administrador del sistema.
+        </div>
+      )}
+
       <div style={{
         background: colors.surface, borderRadius: 16, padding: 24, border: `1px solid ${colors.border}`,
         marginBottom: 24, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap',
       }}>
-        <div>
-          <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
-            Urgencia
-          </label>
-          <select
-            value={urgenciaId}
-            onChange={(e) => setUrgenciaId(e.target.value)}
-            style={{
-              padding: '10px 16px', borderRadius: 10, border: `1px solid ${colors.border}`,
-              fontSize: 14, color: colors.textPrimary, background: colors.background, minWidth: 280,
-            }}
-          >
-            <option value="">— Seleccionar urgencia —</option>
-            {urgencias?.map((u) => (
-              <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
-            ))}
-          </select>
-        </div>
+        {!isRestricted && (
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
+              Urgencia
+            </label>
+            <select
+              value={urgenciaId}
+              onChange={(e) => setUrgenciaId(e.target.value)}
+              style={{
+                padding: '10px 16px', borderRadius: 10, border: `1px solid ${colors.border}`,
+                fontSize: 14, color: colors.textPrimary, background: colors.background, minWidth: 280,
+              }}
+            >
+              <option value="">— Seleccionar urgencia —</option>
+              {urgencias?.map((u) => (
+                <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <button
           onClick={() => setFullscreen(true)}
