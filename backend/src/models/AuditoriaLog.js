@@ -24,7 +24,7 @@ const auditoriaLogSchema = new mongoose.Schema(
     realizadoPor: {
       // Rol del usuario que ejecutó la acción (no su nombre)
       type: String,
-      enum: ["sistema", "personal_medico", "jefe_turno", "admin_hospital", "paciente"],
+      enum: ["sistema", "personal_medico", "jefe_turno", "admin_hospital", "admin_sistema", "paciente"],
       default: "sistema",
     },
     ip: {
