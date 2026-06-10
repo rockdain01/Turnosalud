@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { colors } from '@/constants/theme';
 import { useUrgencias } from '@/hooks/useUrgencias';
 import { useColaByUrgencia } from '@/hooks/useUrgencias';
-import { API_BASE_URL } from '@/constants/api';
 import { authStore } from '@/store/auth';
 
 const ESTADO_COLOR: Record<string, string> = {
@@ -25,8 +24,6 @@ const TRIAGE_COLOR: Record<number, string> = {
   4: '#22C55E',
   5: '#3B82F6',
 };
-
-const QR_URL = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(API_BASE_URL)}`;
 
 export function SalaEspera() {
   const user = authStore.getUser();
@@ -132,28 +129,6 @@ export function SalaEspera() {
                 ))}
               </div>
             )}
-          </div>
-
-          {/* QR panel */}
-          <div style={{
-            width: 280, background: 'rgba(255,255,255,0.04)',
-            borderLeft: '1px solid rgba(255,255,255,0.08)',
-            display: 'flex', flexDirection: 'column', alignItems: 'center',
-            justifyContent: 'center', gap: 20, padding: 32,
-          }}>
-            <img
-              src={QR_URL}
-              alt="QR código"
-              width={180}
-              height={180}
-              style={{ borderRadius: 12, background: 'white', padding: 8 }}
-            />
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 16, fontWeight: 600, color: 'white' }}>Consulta tu turno</div>
-              <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginTop: 6, lineHeight: 1.5 }}>
-                Escanea con tu smartphone e ingresa tu código de acceso
-              </div>
-            </div>
           </div>
         </div>
 
