@@ -9,6 +9,7 @@ const Notificacion = require("../models/Notificacion");
 const recalcularColaUrgencia = require("../services/recalcularColaUrgencia");
 // ✅ CAMBIO 1: Se reemplaza requireRole (x-role sin JWT) por verificarToken + requireRolJWT
 const { verificarToken, requireRolJWT } = require("../middlewares/authJWT");
+const { sendExpoPush } = require("../services/sendPush");
 
 function generarCodigoAcceso() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -93,6 +94,7 @@ router.post("/ingresar", async (req, res) => {
         mensaje: "Tu atención está próxima. Dirígete a la sala de espera.",
         fechaEnvio: new Date(),
       });
+      sendExpoPush(pacienteActualizado.pushToken, 'Tu atención está próxima', 'Dirígete a la sala de espera.').catch(() => {});
     }
 
     res.status(201).json({
@@ -192,6 +194,7 @@ router.put("/:codigoAcceso/actualizar", async (req, res) => {
           tipo: "atencion_proxima",
           mensaje: "Tu atención está próxima. Dirígete a la sala de espera.",
         });
+        sendExpoPush(paciente.pushToken, 'Tu atención está próxima', 'Dirígete a la sala de espera.').catch(() => {});
       }
     }
 
@@ -215,7 +218,7 @@ router.put("/:codigoAcceso/actualizar", async (req, res) => {
 router.put(
   "/:urgenciaId/aumentar-espera",
   verificarToken,
-  requireRolJWT("jefe_turno", "admin_hospital"),
+  requireRolJWT("jefe_turno", "admin_hospital", "admin_sistema"),
   async (req, res) => {
     try {
       const { urgenciaId } = req.params;
@@ -225,8 +228,7 @@ router.put(
         return res.status(400).json({ error: "ID de urgencia inválido" });
       }
 
-      // ✅ CAMBIO 3a: jefe_turno solo puede operar sobre su urgencia asignada
-      if (req.usuario.rol === "jefe_turno") {
+      if (req.usuario.rol !== "admin_sistema") {
         if (!req.usuario.urgenciaAsignada ||
             req.usuario.urgenciaAsignada.toString() !== urgenciaId) {
           return res.status(403).json({
@@ -277,7 +279,11 @@ router.put(
               }.`,
               fechaEnvio: new Date(),
             });
-
+            sendExpoPush(
+              paciente.pushToken,
+              'Tiempo de espera aumentado',
+              `Tu tiempo estimado aumentó de ${tiempoAnterior} a ${nuevoTiempo} min.`
+            ).catch(() => {});
             notificacionesCreadas.push(notificacion);
           }
         }
@@ -307,7 +313,7 @@ router.put(
 router.put(
   "/:codigoAcceso/atender",
   verificarToken,
-  requireRolJWT("personal_medico", "jefe_turno", "admin_hospital"),
+  requireRolJWT("personal_medico", "jefe_turno", "admin_hospital", "admin_sistema"),
   async (req, res) => {
     try {
       const { codigoAcceso } = req.params;
@@ -318,9 +324,7 @@ router.put(
         return res.status(404).json({ error: "Código de acceso no encontrado" });
       }
 
-      // ✅ CAMBIO 4a: personal_medico y jefe_turno solo pueden atender pacientes
-      // de su urgencia asignada. admin_hospital puede atender en cualquiera.
-      if (req.usuario.rol === "personal_medico" || req.usuario.rol === "jefe_turno") {
+      if (req.usuario.rol !== "admin_sistema") {
         if (!req.usuario.urgenciaAsignada ||
             req.usuario.urgenciaAsignada.toString() !== paciente.urgenciaId.toString()) {
           return res.status(403).json({
@@ -365,7 +369,7 @@ router.put(
 router.get(
   "/urgencia/:urgenciaId",
   verificarToken,
-  requireRolJWT("jefe_turno", "admin_hospital"),
+  requireRolJWT("personal_medico", "jefe_turno", "admin_hospital", "admin_sistema"),
   async (req, res) => {
     try {
       const { urgenciaId } = req.params;
@@ -374,8 +378,7 @@ router.get(
         return res.status(400).json({ error: "ID de urgencia inválido" });
       }
 
-      // ✅ CAMBIO 5a: jefe_turno solo puede ver la cola de su urgencia asignada
-      if (req.usuario.rol === "jefe_turno") {
+      if (req.usuario.rol !== "admin_sistema") {
         if (!req.usuario.urgenciaAsignada ||
             req.usuario.urgenciaAsignada.toString() !== urgenciaId) {
           return res.status(403).json({
@@ -436,7 +439,7 @@ router.get(
 router.post(
   "/urgencia/:urgenciaId/mensaje-masivo",
   verificarToken,
-  requireRolJWT("jefe_turno", "admin_hospital"),
+  requireRolJWT("jefe_turno", "admin_hospital", "admin_sistema"),
   async (req, res) => {
     try {
       const { urgenciaId } = req.params;
@@ -450,8 +453,7 @@ router.post(
         return res.status(400).json({ error: "Debe ingresar un mensaje válido" });
       }
 
-      // ✅ CAMBIO 6a: jefe_turno solo puede enviar mensajes en su urgencia asignada
-      if (req.usuario.rol === "jefe_turno") {
+      if (req.usuario.rol !== "admin_sistema") {
         if (!req.usuario.urgenciaAsignada ||
             req.usuario.urgenciaAsignada.toString() !== urgenciaId) {
           return res.status(403).json({
@@ -493,5 +495,27 @@ router.post(
     }
   }
 );
+
+// ─── PUT /cola/:codigoAcceso/push-token ──────────────────────────────────────
+router.put("/:codigoAcceso/push-token", async (req, res) => {
+  try {
+    const { codigoAcceso } = req.params;
+    const { pushToken } = req.body;
+
+    if (!pushToken) return res.status(400).json({ error: "pushToken es requerido" });
+
+    const paciente = await PacienteCola.findOneAndUpdate(
+      { codigoAcceso },
+      { pushToken },
+      { new: true }
+    );
+
+    if (!paciente) return res.status(404).json({ error: "Código de acceso no encontrado" });
+
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
 module.exports = router;

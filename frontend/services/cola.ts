@@ -29,4 +29,7 @@ export const colaService = {
 
   getByUrgencia: (urgenciaId: string) =>
     apiClient.get<UrgenciaColaResumen>(ENDPOINTS.cola.byUrgencia(urgenciaId)),
+
+  registerPushToken: (codigoAcceso: string, pushToken: string) =>
+    apiClient.put<{ ok: boolean }>(ENDPOINTS.cola.pushToken(codigoAcceso), { pushToken }),
 };

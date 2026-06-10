@@ -3,12 +3,42 @@ const router = express.Router();
 const { iniciarTurno, finalizarTurno, obtenerActivos, obtenerHistorial } = require('../controllers/personal.controller');
 const { verificarToken, requireRolJWT } = require('../middlewares/authJWT');
 
-// HU-21: Gestión Turnos Personal
-router.post('/turno/iniciar',   verificarToken, requireRolJWT('admin_hospital', 'jefe_turno'), iniciarTurno);
-router.post('/turno/finalizar', verificarToken, requireRolJWT('admin_hospital', 'jefe_turno'), finalizarTurno);
+function checkUrgenciaAccess(getUrgenciaId) {
+  return (req, res, next) => {
+    if (req.usuario.rol === 'admin_sistema') return next();
+    const urgenciaId = getUrgenciaId(req);
+    if (!urgenciaId || !req.usuario.urgenciaAsignada ||
+        req.usuario.urgenciaAsignada.toString() !== urgenciaId) {
+      return res.status(403).json({ error: 'Solo puedes gestionar personal de tu urgencia asignada.' });
+    }
+    next();
+  };
+}
 
-// HU-21: Consultar personal activo y historial de turnos
-router.get('/turno/activos/:urgenciaId', verificarToken, requireRolJWT('admin_hospital', 'jefe_turno'), obtenerActivos);
-router.get('/turno/historial',           verificarToken, requireRolJWT('admin_hospital', 'jefe_turno'), obtenerHistorial);
+const roles = ['admin_hospital', 'jefe_turno', 'admin_sistema'];
+
+router.post('/turno/iniciar',
+  verificarToken, requireRolJWT(...roles),
+  checkUrgenciaAccess(req => req.body.urgenciaId),
+  iniciarTurno
+);
+
+router.post('/turno/finalizar',
+  verificarToken, requireRolJWT(...roles),
+  checkUrgenciaAccess(req => req.body.urgenciaId),
+  finalizarTurno
+);
+
+router.get('/turno/activos/:urgenciaId',
+  verificarToken, requireRolJWT(...roles),
+  checkUrgenciaAccess(req => req.params.urgenciaId),
+  obtenerActivos
+);
+
+router.get('/turno/historial',
+  verificarToken, requireRolJWT(...roles),
+  checkUrgenciaAccess(req => req.query.urgenciaId),
+  obtenerHistorial
+);
 
 module.exports = router;

@@ -98,7 +98,7 @@ router.post("/login", async (req, res) => {
 // ─── CRUD DE USUARIOS (solo admin_hospital) ───────────────────────────────────
 
 // GET /usuarios — listar todos (sin password)
-router.get("/", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
+router.get("/", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
   try {
     const usuarios = await Usuario.find()
       .select("-password")
@@ -110,7 +110,7 @@ router.get("/", verificarToken, requireRolJWT("admin_hospital"), async (req, res
 });
 
 // GET /usuarios/:id
-router.get("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
+router.get("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
   try {
     const usuario = await Usuario.findById(req.params.id)
       .select("-password")
@@ -123,7 +123,7 @@ router.get("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, 
 });
 
 // POST /usuarios — crear usuario
-router.post("/", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
+router.post("/", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
   try {
     const { nombre, email, password, rol, urgenciaAsignada } = req.body;
 
@@ -161,7 +161,7 @@ router.post("/", verificarToken, requireRolJWT("admin_hospital"), async (req, re
 });
 
 // PUT /usuarios/:id — editar usuario
-router.put("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
+router.put("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
   try {
     const { nombre, email, password, rol, activo, urgenciaAsignada } = req.body;
     const actualizacion = { nombre, email, rol, activo, urgenciaAsignada };
@@ -189,7 +189,7 @@ router.put("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, 
 });
 
 // DELETE /usuarios/:id — desactivar (soft delete)
-router.delete("/:id", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
+router.delete("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
   try {
     const usuario = await Usuario.findByIdAndUpdate(
       req.params.id,
@@ -216,7 +216,7 @@ router.delete("/:id", verificarToken, requireRolJWT("admin_hospital"), async (re
 // ─── LOGS DE AUDITORÍA ────────────────────────────────────────────────────────
 
 // GET /usuarios/auditoria/logs — ver todos los logs (solo admin)
-router.get("/auditoria/logs", verificarToken, requireRolJWT("admin_hospital"), async (req, res) => {
+router.get("/auditoria/logs", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
   try {
     const { desde, hasta, accion } = req.query;
     const filtro = {};
