@@ -207,7 +207,7 @@ export function Reportes() {
                 {data.datos.map((row, i) => (
                   <tr key={i} style={{ borderTop: `1px solid ${colors.border}` }}>
                     <td style={{ padding: '12px 16px', fontSize: 13, color: colors.textSecondary }}>{row.periodo}</td>
-                    <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 600, color: colors.textPrimary }}>{row.urgenciaNombre || '—'}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 600, color: colors.textPrimary }}>{row.urgencia || '—'}</td>
                     <td style={{ padding: '12px 16px', fontSize: 14, fontWeight: 700, color: colors.textPrimary }}>{row.pacientesAtendidos}</td>
                     <td style={{ padding: '12px 16px', fontSize: 14, color: colors.textPrimary }}>{row.tiempoPromedioEspera} min</td>
                     <td style={{ padding: '12px 16px' }}>

@@ -19,10 +19,13 @@ exports.generarReporteHistorico = async (req, res) => {
             return res.status(400).json({ error: 'Debes enviar fechaDesde y fechaHasta' });
         }
 
+        const hasta = new Date(fechaHasta);
+        hasta.setHours(23, 59, 59, 999);
+
         const filtro = {
             horaIngreso: {
                 $gte: new Date(fechaDesde),
-                $lte: new Date(fechaHasta)
+                $lte: hasta,
             }
         };
 

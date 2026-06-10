@@ -85,7 +85,7 @@ export interface AuditoriaEntrada {
 export interface ReporteHistorico {
   periodo: string;
   urgenciaId: string;
-  urgenciaNombre: string;
+  urgencia: string;
   pacientesAtendidos: number;
   tiempoPromedioEspera: number;
   nivelOcupacion: number;
