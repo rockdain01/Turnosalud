@@ -177,7 +177,7 @@ export function Usuarios() {
                 </select>
               </div>
 
-              {(form.rol === 'personal_medico' || form.rol === 'jefe_turno') && (
+              {(form.rol === 'personal_medico' || form.rol === 'jefe_turno' || form.rol === 'admin_hospital') && (
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
                     Urgencia asignada
