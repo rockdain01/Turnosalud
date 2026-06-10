@@ -47,7 +47,7 @@ export function Cola() {
     ? (user?.urgenciaAsignada ?? '')
     : (searchParams.get('urgenciaId') ?? '');
   const { data: urgencias } = useUrgencias();
-  const { data: colaData, isLoading } = useColaByUrgencia(urgenciaId || null);
+  const { data: colaData, isLoading, isError: colaError } = useColaByUrgencia(urgenciaId || null);
   const atender = useAtenderPaciente();
   const aumentar = useAumentarEspera();
   const ingresar = useIngresarPaciente();
@@ -99,7 +99,16 @@ export function Cola() {
         </div>
       )}
 
-      {urgenciaId && urgenciaSelected && (
+      {urgenciaId && colaError && (
+        <div style={{
+          background: '#FEE2E2', border: '1px solid #EF4444', borderRadius: 12,
+          padding: '16px 20px', color: '#991B1B', fontSize: 14,
+        }}>
+          Error al cargar la cola. Tu sesión puede haber expirado o no tienes acceso a esta urgencia. Cierra sesión y vuelve a entrar.
+        </div>
+      )}
+
+      {urgenciaId && !colaError && (
         <div style={{ display: 'grid', gap: 20 }}>
 
           {/* Agregar paciente */}
@@ -190,11 +199,11 @@ export function Cola() {
             justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16,
           }}>
             <div>
-              <h2 style={{ fontSize: 18, fontWeight: 700, color: colors.textPrimary }}>{urgenciaSelected.nombre}</h2>
+              <h2 style={{ fontSize: 18, fontWeight: 700, color: colors.textPrimary }}>{urgenciaSelected?.nombre ?? '...'}</h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
-                <SaturationBadge nivel={urgenciaSelected.estadoActual.nivelColapso as NivelColapso} />
+                {urgenciaSelected && <SaturationBadge nivel={urgenciaSelected.estadoActual.nivelColapso as NivelColapso} />}
                 <span style={{ fontSize: 13, color: colors.textSecondary }}>
-                  {urgenciaSelected.estadoActual.pacientesEnEspera} en espera · {urgenciaSelected.estadoActual.tiempoEstimado} min
+                  {urgenciaSelected ? `${urgenciaSelected.estadoActual.pacientesEnEspera} en espera · ${urgenciaSelected.estadoActual.tiempoEstimado} min` : ''}
                 </span>
               </div>
             </div>
