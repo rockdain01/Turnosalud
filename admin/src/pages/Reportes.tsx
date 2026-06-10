@@ -40,15 +40,20 @@ export function Reportes() {
 
   const { data, isLoading, error } = useReporteHistorico(filtros);
 
-  function handleExport(formato: 'csv' | 'pdf') {
-    const url = api.reportes.getExportUrl({
+  async function handleExport(formato: 'csv' | 'pdf') {
+    const blob = await api.reportes.getExport({
       urgenciaId: urgenciaId || undefined,
       fechaDesde,
       fechaHasta,
       franjaHoraria: franja,
       formato,
     });
-    window.open(url, '_blank');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reporte-historico.${formato}`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (

@@ -34,6 +34,10 @@ const pacienteColaSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  pushToken: {
+    type: String,
+    default: null,
+  },
 });
 
 module.exports = mongoose.model("PacienteCola", pacienteColaSchema);

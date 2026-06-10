@@ -3,6 +3,7 @@ import { colors } from '@/constants/theme';
 import { useUrgencias } from '@/hooks/useUrgencias';
 import { useColaByUrgencia } from '@/hooks/useUrgencias';
 import { API_BASE_URL } from '@/constants/api';
+import { authStore } from '@/store/auth';
 
 const ESTADO_COLOR: Record<string, string> = {
   en_espera: '#F97316',
@@ -28,8 +29,10 @@ const TRIAGE_COLOR: Record<number, string> = {
 const QR_URL = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(API_BASE_URL)}`;
 
 export function SalaEspera() {
+  const user = authStore.getUser();
+  const isRestricted = user?.rol !== 'admin_sistema';
   const { data: urgencias } = useUrgencias();
-  const [urgenciaId, setUrgenciaId] = useState('');
+  const [urgenciaId, setUrgenciaId] = useState(isRestricted ? (user?.urgenciaAsignada ?? '') : '');
   const [fullscreen, setFullscreen] = useState(false);
   const [now, setNow] = useState(new Date());
 

@@ -45,15 +45,10 @@ function buildRequest(extraHeaders: Record<string, string> = {}) {
 }
 
 const request = buildRequest();
-const requestSistema = buildRequest({ 'x-role': 'admin_sistema' });
 
 function jwtHeaders(): Record<string, string> {
   const token = authStore.getToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-function adminId(): string {
-  return authStore.getUser()?.id ?? 'admin';
 }
 
 export const api = {
@@ -63,46 +58,46 @@ export const api = {
 
     // HU-18
     getPanel: (id: string) =>
-      request<PanelComparativoData>(ENDPOINTS.urgencias.panel(id)),
+      buildRequest(jwtHeaders())(ENDPOINTS.urgencias.panel(id)) as Promise<PanelComparativoData>,
 
     // HU-19
     actualizarEstado: (
       id: string,
       payload: { nuevoEstado: NivelColapso; vigenciaMinutos?: number },
     ) =>
-      request<{
+      buildRequest(jwtHeaders())(ENDPOINTS.urgencias.estado(id), {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }) as Promise<{
         mensaje: string;
         estadoActual: EstadoUrgencia;
         auditoria: AuditoriaEntrada;
         vigenciaHasta: string;
-      }>(ENDPOINTS.urgencias.estado(id), {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-        headers: { 'x-admin-id': adminId() },
-      }),
+      }>,
 
     historialEstado: (id: string, limite = 20) =>
-      request<{ urgenciaId: string; historial: AuditoriaEntrada[] }>(
+      buildRequest(jwtHeaders())(
         `${ENDPOINTS.urgencias.estadoHistorial(id)}?limite=${limite}`,
-      ),
+      ) as Promise<{ urgenciaId: string; historial: AuditoriaEntrada[] }>,
 
     // HU-21
     getPersonalActivos: (id: string) =>
-      request<{ urgenciaId: string; totalActivos: number; personal: PersonalActivo[] }>(
-        ENDPOINTS.urgencias.personalActivos(id),
-      ),
+      buildRequest(jwtHeaders())(ENDPOINTS.personal.activos(id)) as Promise<{
+        urgenciaId: string;
+        totalActivos: number;
+        personal: PersonalActivo[];
+      }>,
 
     getPersonalHistorial: (
       id: string,
       params?: { personalId?: string; rol?: string },
     ) => {
-      const qs = new URLSearchParams();
+      const qs = new URLSearchParams({ urgenciaId: id });
       if (params?.personalId) qs.set('personalId', params.personalId);
       if (params?.rol) qs.set('rol', params.rol);
-      const query = qs.toString() ? `?${qs}` : '';
-      return request<{ urgenciaId: string; periodoConsultado: string; turnos: TurnoHistorial[] }>(
-        `${ENDPOINTS.urgencias.personalHistorial(id)}${query}`,
-      );
+      return buildRequest(jwtHeaders())(
+        `${ENDPOINTS.personal.historial}?${qs}`,
+      ) as Promise<{ urgenciaId: string; periodoConsultado: string; turnos: TurnoHistorial[] }>;
     },
   },
 
@@ -112,16 +107,24 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
-    getByUrgencia: (id: string) => request<UrgenciaColaResumen>(ENDPOINTS.cola.byUrgencia(id)),
+    getByUrgencia: (id: string) =>
+      buildRequest(jwtHeaders())(ENDPOINTS.cola.byUrgencia(id)) as Promise<UrgenciaColaResumen>,
     atender: (codigo: string) =>
-      request<{ mensaje: string; paciente: PacienteCola }>(ENDPOINTS.cola.atender(codigo), {
+      buildRequest(jwtHeaders())(ENDPOINTS.cola.atender(codigo), {
         method: 'PUT',
-      }),
+      }) as Promise<{ mensaje: string; paciente: PacienteCola }>,
     aumentarEspera: (urgenciaId: string, payload: { minutos?: number; motivo?: string }) =>
-      request(ENDPOINTS.cola.aumentarEspera(urgenciaId), {
+      buildRequest(jwtHeaders())(ENDPOINTS.cola.aumentarEspera(urgenciaId), {
         method: 'PUT',
         body: JSON.stringify(payload),
       }),
+
+    // HU-13
+    mensajeMasivo: (urgenciaId: string, payload: { mensaje: string; tipo?: string }) =>
+      buildRequest(jwtHeaders())(ENDPOINTS.cola.mensajeMasivo(urgenciaId), {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }) as Promise<{ mensaje: string; urgencia: string; pacientesNotificados: number; contenido: string }>,
   },
 
   // HU-21
@@ -132,26 +135,26 @@ export const api = {
       nombre: string;
       rol: 'medico' | 'enfermero' | 'tecnico';
     }) =>
-      request<{
+      buildRequest(jwtHeaders())(ENDPOINTS.personal.iniciarTurno, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }) as Promise<{
         mensaje: string;
         personalActivo: PersonalActivo;
         personalDisponibleTotal: number;
         estadoUrgencia: EstadoUrgencia;
-      }>(ENDPOINTS.personal.iniciarTurno, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }),
+      }>,
 
     finalizarTurno: (payload: { urgenciaId: string; personalId: string }) =>
-      request<{
+      buildRequest(jwtHeaders())(ENDPOINTS.personal.finalizarTurno, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }) as Promise<{
         mensaje: string;
         duracionTurnoMinutos: number;
         personalDisponibleTotal: number;
         estadoUrgencia: EstadoUrgencia;
-      }>(ENDPOINTS.personal.finalizarTurno, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }),
+      }>,
   },
 
   // HU-20
@@ -170,27 +173,34 @@ export const api = {
       if (params.urgenciaId) qs.set('urgenciaId', params.urgenciaId);
       if (params.franjaHoraria) qs.set('franjaHoraria', params.franjaHoraria);
       if (params.agruparPor) qs.set('agruparPor', params.agruparPor);
-      return requestSistema<{ filtros: object; datos: ReporteHistorico[] }>(
+      return buildRequest(jwtHeaders())(
         `${ENDPOINTS.reportes.historico}?${qs}`,
-      );
+      ) as Promise<{ filtros: object; datos: ReporteHistorico[] }>;
     },
 
-    getExportUrl: (params: {
+    getExport: async (params: {
       urgenciaId?: string;
       fechaDesde: string;
       fechaHasta: string;
       franjaHoraria?: string;
       formato: 'csv' | 'pdf';
-    }) => {
+    }): Promise<Blob> => {
       const qs = new URLSearchParams({
         fechaDesde: params.fechaDesde,
         fechaHasta: params.fechaHasta,
         formato: params.formato,
-        'x-role': 'admin_sistema',
       });
       if (params.urgenciaId) qs.set('urgenciaId', params.urgenciaId);
       if (params.franjaHoraria) qs.set('franjaHoraria', params.franjaHoraria);
-      return `${API_BASE_URL}${ENDPOINTS.reportes.exportar}?${qs}`;
+      const token = authStore.getToken();
+      const res = await fetch(`${API_BASE_URL}${ENDPOINTS.reportes.exportar}?${qs}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: res.statusText }));
+        throw new ApiError(res.status, (body as { error?: string }).error ?? res.statusText);
+      }
+      return res.blob();
     },
   },
 

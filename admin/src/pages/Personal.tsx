@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { colors } from '@/constants/theme';
+import { authStore } from '@/store/auth';
 import {
   useFinalizarTurno,
   useIniciarTurno,
@@ -16,8 +17,10 @@ const ROL_LABELS: Record<string, string> = {
 };
 
 export function Personal() {
+  const user = authStore.getUser();
+  const isRestricted = user?.rol !== 'admin_sistema';
   const { data: urgencias } = useUrgencias();
-  const [urgenciaId, setUrgenciaId] = useState('');
+  const [urgenciaId, setUrgenciaId] = useState(isRestricted ? (user?.urgenciaAsignada ?? '') : '');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ personalId: '', nombre: '', rol: 'medico' as typeof ROL_PERSONAL[number] });
   const [formError, setFormError] = useState<string | null>(null);
@@ -56,19 +59,21 @@ export function Personal() {
       </div>
 
       <div style={{ marginBottom: 20, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <select
-          value={urgenciaId}
-          onChange={(e) => { setUrgenciaId(e.target.value); setShowHistorial(false); }}
-          style={{
-            padding: '10px 16px', borderRadius: 10, border: `1px solid ${colors.border}`,
-            fontSize: 14, color: colors.textPrimary, background: colors.surface, minWidth: 280,
-          }}
-        >
-          <option value="">— Seleccionar urgencia —</option>
-          {urgencias?.map((u) => (
-            <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
-          ))}
-        </select>
+        {!isRestricted && (
+          <select
+            value={urgenciaId}
+            onChange={(e) => { setUrgenciaId(e.target.value); setShowHistorial(false); }}
+            style={{
+              padding: '10px 16px', borderRadius: 10, border: `1px solid ${colors.border}`,
+              fontSize: 14, color: colors.textPrimary, background: colors.surface, minWidth: 280,
+            }}
+          >
+            <option value="">— Seleccionar urgencia —</option>
+            {urgencias?.map((u) => (
+              <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
+            ))}
+          </select>
+        )}
 
         {urgenciaId && (
           <>

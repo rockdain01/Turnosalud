@@ -13,7 +13,7 @@ const formatearDatos = (reporte) => reporte.map(d => ({
 
 exports.generarReporteHistorico = async (req, res) => {
     try {
-        const { urgenciaId, fechaDesde, fechaHasta, formato } = req.query;
+        const { urgenciaId, fechaDesde, fechaHasta, formato, franjaHoraria } = req.query;
 
         if (!fechaDesde || !fechaHasta) {
             return res.status(400).json({ error: 'Debes enviar fechaDesde y fechaHasta' });
@@ -31,6 +31,25 @@ exports.generarReporteHistorico = async (req, res) => {
                 return res.status(400).json({ error: 'urgenciaId inválido. Debe ser un MongoDB ObjectId de 24 caracteres hexadecimales.' });
             }
             filtro.urgenciaId = new mongoose.Types.ObjectId(urgenciaId);
+        }
+
+        if (franjaHoraria && franjaHoraria !== 'todas') {
+            if (franjaHoraria === 'manana') {
+                filtro.$expr = { $and: [
+                    { $gte: [{ $hour: '$horaIngreso' }, 8] },
+                    { $lt:  [{ $hour: '$horaIngreso' }, 14] },
+                ]};
+            } else if (franjaHoraria === 'tarde') {
+                filtro.$expr = { $and: [
+                    { $gte: [{ $hour: '$horaIngreso' }, 14] },
+                    { $lt:  [{ $hour: '$horaIngreso' }, 20] },
+                ]};
+            } else if (franjaHoraria === 'noche') {
+                filtro.$expr = { $or: [
+                    { $gte: [{ $hour: '$horaIngreso' }, 20] },
+                    { $lt:  [{ $hour: '$horaIngreso' }, 8] },
+                ]};
+            }
         }
 
         const reporte = await PacienteCola.aggregate([

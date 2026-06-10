@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import { NotificacionItem } from '@/components/cola/NotificacionItem';
 import { QueueStatusCard } from '@/components/cola/QueueStatusCard';
 import { SkeletonCard } from '@/components/ui/SkeletonCard';
@@ -65,6 +66,18 @@ export default function InfoScreen() {
       });
 
       setCodigo('');
+
+      void (async () => {
+        try {
+          const { status } = await Notifications.requestPermissionsAsync();
+          if (status === 'granted') {
+            const { data: token } = await Notifications.getExpoPushTokenAsync();
+            await colaService.registerPushToken(trimmed, token);
+          }
+        } catch {
+          // push unavailable without EAS projectId; silent fail
+        }
+      })();
     } catch {
       setCodeError('Código no encontrado. Verifica el código entregado por el personal.');
     } finally {

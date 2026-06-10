@@ -77,10 +77,37 @@ exports.obtenerActivos = async (req, res) => {
         const urgencia = await Urgencia.findById(urgenciaId);
         if (!urgencia) return res.status(404).json({ error: 'Urgencia no encontrada' });
 
+        // Build active staff list from AuditoriaLog:
+        // For each personalId, take their most recent log — if it's inicio → active
+        const logs = await AuditoriaLog.find({
+            urgenciaId,
+            accion: { $in: ['inicio_turno_personal', 'fin_turno_personal'] }
+        }).sort({ createdAt: -1 });
+
+        const seen = new Set();
+        const personal = [];
+
+        for (const log of logs) {
+            const pid = log.codigoAcceso;
+            if (seen.has(pid)) continue;
+            seen.add(pid);
+
+            if (log.accion === 'inicio_turno_personal') {
+                const match = log.detalle?.match(/Profesional: (.+) \((.+)\)/);
+                personal.push({
+                    personalId: pid,
+                    nombre: match?.[1] ?? pid,
+                    rol: match?.[2] ?? 'desconocido',
+                    horaInicioTurno: log.createdAt,
+                });
+            }
+        }
+
         res.json({
             urgenciaId,
             nombre: urgencia.nombre,
-            personalActivo: urgencia.estadoActual.personalDisponible,
+            totalActivos: personal.length,
+            personal,
             estadoActual: urgencia.estadoActual
         });
     } catch (error) {
@@ -112,13 +139,54 @@ exports.obtenerHistorial = async (req, res) => {
             filtro.urgenciaId = new mongoose.Types.ObjectId(urgenciaId);
         }
 
-        const historial = await AuditoriaLog.find(filtro).sort({ createdAt: -1 });
+        // Process logs oldest-first to pair inicio→fin into TurnoHistorial entries
+        const logs = await AuditoriaLog.find(filtro).sort({ createdAt: 1 });
+
+        const activos = {};
+        const turnos = [];
+
+        for (const log of logs) {
+            const pid = log.codigoAcceso;
+            if (log.accion === 'inicio_turno_personal') {
+                activos[pid] = log;
+            } else if (log.accion === 'fin_turno_personal' && activos[pid]) {
+                const inicio = activos[pid];
+                const match = inicio.detalle?.match(/Profesional: (.+) \((.+)\)/);
+                const duracion = Math.round((new Date(log.createdAt) - new Date(inicio.createdAt)) / 60000);
+                turnos.push({
+                    personalId: pid,
+                    nombre: match?.[1] ?? pid,
+                    rol: match?.[2] ?? 'desconocido',
+                    horaInicio: inicio.createdAt,
+                    horaFin: log.createdAt,
+                    duracionMinutos: duracion,
+                });
+                delete activos[pid];
+            }
+        }
+
+        // Still-active shifts (no fin_turno yet within this period)
+        for (const pid of Object.keys(activos)) {
+            const inicio = activos[pid];
+            const match = inicio.detalle?.match(/Profesional: (.+) \((.+)\)/);
+            turnos.push({
+                personalId: pid,
+                nombre: match?.[1] ?? pid,
+                rol: match?.[2] ?? 'desconocido',
+                horaInicio: inicio.createdAt,
+                horaFin: null,
+                duracionMinutos: null,
+            });
+        }
+
+        turnos.sort((a, b) => new Date(b.horaInicio) - new Date(a.horaInicio));
 
         res.json({
             dias: diasNum,
             desde,
-            total: historial.length,
-            historial
+            periodoConsultado: `Últimos ${diasNum} días`,
+            total: turnos.length,
+            turnos,
         });
     } catch (error) {
         res.status(500).json({ error: error.message });

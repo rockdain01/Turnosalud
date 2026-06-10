@@ -7,8 +7,6 @@ export const ENDPOINTS = {
     panel: (id: string) => `/urgencias/${id}/panel`,
     estado: (id: string) => `/urgencias/${id}/estado`,
     estadoHistorial: (id: string) => `/urgencias/${id}/estado/historial`,
-    personalActivos: (id: string) => `/urgencias/${id}/personal/activos`,
-    personalHistorial: (id: string) => `/urgencias/${id}/personal/historial`,
   },
   cola: {
     ingresar: '/cola/ingresar',
@@ -17,14 +15,17 @@ export const ENDPOINTS = {
     atender: (codigo: string) => `/cola/${codigo}/atender`,
     aumentarEspera: (urgenciaId: string) => `/cola/${urgenciaId}/aumentar-espera`,
     byUrgencia: (urgenciaId: string) => `/cola/urgencia/${urgenciaId}`,
+    mensajeMasivo: (urgenciaId: string) => `/cola/urgencia/${urgenciaId}/mensaje-masivo`,
   },
   personal: {
     iniciarTurno: '/personal/turno/iniciar',
     finalizarTurno: '/personal/turno/finalizar',
+    activos: (urgenciaId: string) => `/personal/turno/activos/${urgenciaId}`,
+    historial: '/personal/turno/historial',
   },
   reportes: {
     historico: '/reportes/historico',
-    exportar: '/reportes/historico/exportar',
+    exportar: '/reportes/historico',
   },
   usuarios: {
     login: '/usuarios/login',

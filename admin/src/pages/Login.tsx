@@ -1,17 +1,21 @@
 import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { colors } from '@/constants/theme';
 import { api } from '@/services/api';
 import { authStore } from '@/store/auth';
 
-interface Props {
-  onLogin: () => void;
-}
-
-export function Login({ onLogin }: Props) {
+export function Login() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  if (authStore.isAuthenticated()) {
+    const user = authStore.getUser();
+    const landing = user?.rol === 'personal_medico' ? '/cola' : '/';
+    return <Navigate to={landing} replace />;
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -27,7 +31,8 @@ export function Login({ onLogin }: Props) {
         rol: res.usuario.rol,
         urgenciaAsignada: res.usuario.urgenciaAsignada,
       });
-      onLogin();
+      const landing = res.usuario.rol === 'personal_medico' ? '/cola' : '/';
+      navigate(landing, { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Credenciales inválidas');
     } finally {
@@ -53,7 +58,7 @@ export function Login({ onLogin }: Props) {
             <span style={{ color: 'white', fontSize: 22, fontWeight: 700 }}>T</span>
           </div>
           <h1 style={{ fontSize: 20, fontWeight: 700, color: colors.textPrimary, margin: 0 }}>TurnoSalud</h1>
-          <p style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>Iniciar sesión para gestionar usuarios</p>
+          <p style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>Panel de gestión</p>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -65,7 +70,7 @@ export function Login({ onLogin }: Props) {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@hospital.cl"
+              placeholder="usuario@hospital.cl"
               required
               style={{
                 width: '100%', padding: '10px 12px', borderRadius: 8, fontSize: 14,

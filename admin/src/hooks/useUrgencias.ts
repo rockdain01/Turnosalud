@@ -128,6 +128,18 @@ export function useAumentarEspera() {
   });
 }
 
+// HU-13
+export function useEnviarMensajeMasivo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ urgenciaId, mensaje, tipo }: { urgenciaId: string; mensaje: string; tipo?: string }) =>
+      api.cola.mensajeMasivo(urgenciaId, { mensaje, tipo }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: QUERY_KEYS.colaByUrgencia(vars.urgenciaId) });
+    },
+  });
+}
+
 export function useDemoReset() {
   const qc = useQueryClient();
   return useMutation({

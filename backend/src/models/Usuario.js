@@ -22,7 +22,7 @@ const usuarioSchema = new mongoose.Schema(
     },
     rol: {
       type: String,
-      enum: ["paciente", "personal_medico", "jefe_turno", "admin_hospital"],
+      enum: ["paciente", "personal_medico", "jefe_turno", "admin_hospital", "admin_sistema"],
       required: true,
     },
     activo: {

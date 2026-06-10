@@ -13,6 +13,7 @@ export const ENDPOINTS = {
     atender: (codigo: string) => `/cola/${codigo}/atender`,
     aumentarEspera: (urgenciaId: string) => `/cola/${urgenciaId}/aumentar-espera`,
     byUrgencia: (urgenciaId: string) => `/cola/urgencia/${urgenciaId}`,
+    pushToken: (codigoAcceso: string) => `/cola/${codigoAcceso}/push-token`,
   },
   notificaciones: {
     byCodigo: (codigo: string) => `/notificaciones/${codigo}`,
