@@ -239,10 +239,21 @@ export const api = {
       buildRequest(jwtHeaders())(ENDPOINTS.usuarios.byId(id), {
         method: 'DELETE',
       }) as Promise<{ mensaje: string; usuario: Usuario }>,
+
+    borrarPermanente: (id: string) =>
+      buildRequest(jwtHeaders())(ENDPOINTS.usuarios.borrarPermanente(id), {
+        method: 'DELETE',
+      }) as Promise<{ mensaje: string }>,
   },
 
   demo: {
-    reset: () => request(ENDPOINTS.demo.reset, { method: 'POST' }),
+    reset: () => request<{
+      mensaje: string;
+      urgenciasCreadas: number;
+      pacientesActivos: number;
+      pacientesHistorico: number;
+      usuariosDemo: number;
+    }>(ENDPOINTS.demo.reset, { method: 'POST' }),
   },
 };
 

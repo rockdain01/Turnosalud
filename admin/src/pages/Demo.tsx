@@ -65,10 +65,13 @@ export function Demo() {
               </button>
             </div>
           )}
-          {reset.isSuccess && (
-            <p style={{ marginTop: 12, fontSize: 13, color: colors.saturation.disponible, fontWeight: 600 }}>
-               Demo reiniciada correctamente
-            </p>
+          {reset.isSuccess && reset.data && (
+            <div style={{ marginTop: 12, fontSize: 13, color: colors.saturation.disponible, fontWeight: 600 }}>
+              <p style={{ margin: '0 0 4px' }}>Demo reiniciada correctamente</p>
+              <p style={{ margin: 0, fontSize: 12, color: colors.textSecondary, fontWeight: 400 }}>
+                {reset.data.urgenciasCreadas} urgencias · {reset.data.pacientesActivos} pacientes activos · {reset.data.pacientesHistorico} históricos · {reset.data.usuariosDemo} usuarios demo
+              </p>
+            </div>
           )}
         </div>
 
