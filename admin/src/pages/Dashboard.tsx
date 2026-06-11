@@ -49,9 +49,8 @@ export function Dashboard() {
           </div>
 
           <div style={{ background: colors.surface, borderRadius: 16, border: `1px solid ${colors.border}`, overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: `1px solid ${colors.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', borderBottom: `1px solid ${colors.border}` }}>
               <h2 style={{ fontSize: 16, fontWeight: 600, color: colors.textPrimary }}>Estado de urgencias</h2>
-              <Link to="/urgencias" style={{ fontSize: 13, color: colors.primary, textDecoration: 'none', fontWeight: 600 }}>Ver todas →</Link>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
