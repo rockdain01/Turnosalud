@@ -2,28 +2,77 @@ const mongoose = require('mongoose');
 const PDFDocument = require('pdfkit');
 const PacienteCola = require('../models/PacienteCola');
 
-const formatearDatos = (reporte) => reporte.map(d => ({
-    periodo: `${d._id.anio}-${String(d._id.mes).padStart(2,'0')}-${String(d._id.dia).padStart(2,'0')} ${String(d._id.hora).padStart(2,'0')}:00`,
-    urgenciaId: d._id.urgenciaId,
-    urgencia: d._id.urgenciaNombre || 'Sin nombre',
-    pacientesAtendidos: d.pacientesAtendidos,
-    tiempoPromedioEspera: Math.round(d.tiempoPromedioEspera * 10) / 10,
-    nivelOcupacion: Math.round(d.nivelOcupacion * 1000) / 1000,
-}));
+function formatearPeriodo(id, agruparPor) {
+    switch (agruparPor) {
+        case 'mes':
+            return `${id.anio}-${String(id.mes).padStart(2, '0')}`;
+        case 'semana':
+            return `${id.anio} semana ${id.semana}`;
+        case 'franja':
+            return id.franja;
+        default: // dia
+            return `${id.anio}-${String(id.mes).padStart(2, '0')}-${String(id.dia).padStart(2, '0')}`;
+    }
+}
+
+function formatearDatos(reporte, agruparPor) {
+    return reporte.map(d => ({
+        periodo: formatearPeriodo(d._id, agruparPor),
+        urgenciaId: d._id.urgenciaId,
+        urgencia: d._id.urgenciaNombre || 'Sin nombre',
+        pacientesAtendidos: d.pacientesAtendidos,
+        tiempoPromedioEspera: Math.round(d.tiempoPromedioEspera * 10) / 10,
+        nivelOcupacion: Math.round(d.nivelOcupacion * 1000) / 1000,
+    }));
+}
+
+function buildGroupId(agruparPor) {
+    const base = { urgenciaId: '$urgenciaId', urgenciaNombre: '$urgenciaInfo.nombre' };
+    switch (agruparPor) {
+        case 'mes':
+            return { ...base, anio: { $year: '$horaIngreso' }, mes: { $month: '$horaIngreso' } };
+        case 'semana':
+            return { ...base, anio: { $year: '$horaIngreso' }, semana: { $week: '$horaIngreso' } };
+        case 'franja':
+            return {
+                ...base,
+                franja: {
+                    $switch: {
+                        branches: [
+                            { case: { $and: [{ $gte: [{ $hour: '$horaIngreso' }, 8] }, { $lt: [{ $hour: '$horaIngreso' }, 14] }] }, then: 'Mañana (08-14h)' },
+                            { case: { $and: [{ $gte: [{ $hour: '$horaIngreso' }, 14] }, { $lt: [{ $hour: '$horaIngreso' }, 20] }] }, then: 'Tarde (14-20h)' },
+                        ],
+                        default: 'Noche (20-08h)',
+                    },
+                },
+            };
+        default: // dia
+            return { ...base, anio: { $year: '$horaIngreso' }, mes: { $month: '$horaIngreso' }, dia: { $dayOfMonth: '$horaIngreso' } };
+    }
+}
+
+function buildSort(agruparPor) {
+    switch (agruparPor) {
+        case 'mes':    return { '_id.anio': 1, '_id.mes': 1 };
+        case 'semana': return { '_id.anio': 1, '_id.semana': 1 };
+        case 'franja': return { '_id.franja': 1 };
+        default:       return { '_id.anio': 1, '_id.mes': 1, '_id.dia': 1 };
+    }
+}
 
 exports.generarReporteHistorico = async (req, res) => {
     try {
-        const { urgenciaId, fechaDesde, fechaHasta, formato, franjaHoraria } = req.query;
+        const { urgenciaId, fechaDesde, fechaHasta, formato, franjaHoraria, agruparPor = 'dia' } = req.query;
 
         if (!fechaDesde || !fechaHasta) {
             return res.status(400).json({ error: 'Debes enviar fechaDesde y fechaHasta' });
         }
 
+        const hasta = new Date(fechaHasta);
+        hasta.setHours(23, 59, 59, 999);
+
         const filtro = {
-            horaIngreso: {
-                $gte: new Date(fechaDesde),
-                $lte: new Date(fechaHasta)
-            }
+            horaIngreso: { $gte: new Date(fechaDesde), $lte: hasta },
         };
 
         if (urgenciaId) {
@@ -35,22 +84,15 @@ exports.generarReporteHistorico = async (req, res) => {
 
         if (franjaHoraria && franjaHoraria !== 'todas') {
             if (franjaHoraria === 'manana') {
-                filtro.$expr = { $and: [
-                    { $gte: [{ $hour: '$horaIngreso' }, 8] },
-                    { $lt:  [{ $hour: '$horaIngreso' }, 14] },
-                ]};
+                filtro.$expr = { $and: [{ $gte: [{ $hour: '$horaIngreso' }, 8] }, { $lt: [{ $hour: '$horaIngreso' }, 14] }] };
             } else if (franjaHoraria === 'tarde') {
-                filtro.$expr = { $and: [
-                    { $gte: [{ $hour: '$horaIngreso' }, 14] },
-                    { $lt:  [{ $hour: '$horaIngreso' }, 20] },
-                ]};
+                filtro.$expr = { $and: [{ $gte: [{ $hour: '$horaIngreso' }, 14] }, { $lt: [{ $hour: '$horaIngreso' }, 20] }] };
             } else if (franjaHoraria === 'noche') {
-                filtro.$expr = { $or: [
-                    { $gte: [{ $hour: '$horaIngreso' }, 20] },
-                    { $lt:  [{ $hour: '$horaIngreso' }, 8] },
-                ]};
+                filtro.$expr = { $or: [{ $gte: [{ $hour: '$horaIngreso' }, 20] }, { $lt: [{ $hour: '$horaIngreso' }, 8] }] };
             }
         }
+
+        const groupId = buildGroupId(agruparPor);
 
         const reporte = await PacienteCola.aggregate([
             { $match: filtro },
@@ -59,23 +101,16 @@ exports.generarReporteHistorico = async (req, res) => {
                     from: 'urgencias',
                     localField: 'urgenciaId',
                     foreignField: '_id',
-                    as: 'urgenciaInfo'
+                    as: 'urgenciaInfo',
                 }
             },
             { $unwind: { path: '$urgenciaInfo', preserveNullAndEmptyArrays: true } },
             {
                 $group: {
-                    _id: {
-                        anio:          { $year: '$horaIngreso' },
-                        mes:           { $month: '$horaIngreso' },
-                        dia:           { $dayOfMonth: '$horaIngreso' },
-                        hora:          { $hour: '$horaIngreso' },
-                        urgenciaId:    '$urgenciaId',
-                        urgenciaNombre:'$urgenciaInfo.nombre'
-                    },
-                    pacientesAtendidos:  { $sum: 1 },
-                    tiempoPromedioEspera:{ $avg: '$tiempoEstimado' },
-                    capacidadBase:       { $first: '$urgenciaInfo.capacidadBase' }
+                    _id: groupId,
+                    pacientesAtendidos:   { $sum: 1 },
+                    tiempoPromedioEspera: { $avg: '$tiempoEstimado' },
+                    capacidadBase:        { $first: '$urgenciaInfo.capacidadBase' },
                 }
             },
             {
@@ -84,15 +119,15 @@ exports.generarReporteHistorico = async (req, res) => {
                         $cond: {
                             if:   { $gt: [{ $ifNull: ['$capacidadBase', 0] }, 0] },
                             then: { $divide: ['$pacientesAtendidos', '$capacidadBase'] },
-                            else: 0
+                            else: 0,
                         }
                     }
                 }
             },
-            { $sort: { '_id.anio': 1, '_id.mes': 1, '_id.dia': 1, '_id.hora': 1 } }
+            { $sort: buildSort(agruparPor) },
         ]);
 
-        const datos = formatearDatos(reporte);
+        const datos = formatearDatos(reporte, agruparPor);
 
         // ── CSV ────────────────────────────────────────────────────────────────
         if (formato === 'csv') {

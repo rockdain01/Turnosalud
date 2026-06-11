@@ -95,12 +95,23 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// ─── CRUD DE USUARIOS (solo admin_hospital) ───────────────────────────────────
+// ─── CRUD DE USUARIOS ────────────────────────────────────────────────────────
 
-// GET /usuarios — listar todos (sin password)
-router.get("/", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
+function esDeHospital(req, usuario) {
+  if (req.usuario.rol === "admin_sistema") return true;
+  if (usuario.rol === "admin_sistema") return false;
+  const miUrgencia = req.usuario.urgenciaAsignada?.toString();
+  const suUrgencia = usuario.urgenciaAsignada?.toString();
+  return Boolean(miUrgencia && miUrgencia === suUrgencia);
+}
+
+// GET /usuarios — listar
+router.get("/", verificarToken, requireRolJWT("admin_sistema", "admin_hospital"), async (req, res) => {
   try {
-    const usuarios = await Usuario.find()
+    const filtro = req.usuario.rol === "admin_hospital"
+      ? { urgenciaAsignada: req.usuario.urgenciaAsignada, rol: { $ne: "admin_sistema" } }
+      : {};
+    const usuarios = await Usuario.find(filtro)
       .select("-password")
       .populate("urgenciaAsignada", "nombre comuna");
     res.json(usuarios);
@@ -110,12 +121,13 @@ router.get("/", verificarToken, requireRolJWT("admin_sistema"), async (req, res)
 });
 
 // GET /usuarios/:id
-router.get("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
+router.get("/:id", verificarToken, requireRolJWT("admin_sistema", "admin_hospital"), async (req, res) => {
   try {
     const usuario = await Usuario.findById(req.params.id)
       .select("-password")
       .populate("urgenciaAsignada", "nombre comuna");
     if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
+    if (!esDeHospital(req, usuario)) return res.status(403).json({ error: "Sin acceso a este usuario." });
     res.json(usuario);
   } catch (err) {
     res.status(500).json({ error: "Error al obtener usuario." });
@@ -123,12 +135,20 @@ router.get("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, r
 });
 
 // POST /usuarios — crear usuario
-router.post("/", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
+router.post("/", verificarToken, requireRolJWT("admin_sistema", "admin_hospital"), async (req, res) => {
   try {
-    const { nombre, email, password, rol, urgenciaAsignada } = req.body;
+    const { nombre, email, password, rol } = req.body;
+    let { urgenciaAsignada } = req.body;
 
     if (!nombre || !email || !password || !rol) {
       return res.status(400).json({ error: "Nombre, email, password y rol son requeridos." });
+    }
+
+    if (req.usuario.rol === "admin_hospital") {
+      if (rol === "admin_sistema") {
+        return res.status(403).json({ error: "No puedes crear usuarios con rol admin_sistema." });
+      }
+      urgenciaAsignada = req.usuario.urgenciaAsignada;
     }
 
     const existente = await Usuario.findOne({ email });
@@ -136,13 +156,7 @@ router.post("/", verificarToken, requireRolJWT("admin_sistema"), async (req, res
       return res.status(409).json({ error: "Ya existe un usuario con ese email." });
     }
 
-    const nuevo = new Usuario({
-      nombre,
-      email,
-      password,
-      rol,
-      urgenciaAsignada: urgenciaAsignada || null,
-    });
+    const nuevo = new Usuario({ nombre, email, password, rol, urgenciaAsignada: urgenciaAsignada || null });
     await nuevo.save();
 
     await AuditoriaLog.create({
@@ -161,18 +175,27 @@ router.post("/", verificarToken, requireRolJWT("admin_sistema"), async (req, res
 });
 
 // PUT /usuarios/:id — editar usuario
-router.put("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
+router.put("/:id", verificarToken, requireRolJWT("admin_sistema", "admin_hospital"), async (req, res) => {
   try {
+    const objetivo = await Usuario.findById(req.params.id);
+    if (!objetivo) return res.status(404).json({ error: "Usuario no encontrado." });
+    if (!esDeHospital(req, objetivo)) return res.status(403).json({ error: "Sin acceso a este usuario." });
+
     const { nombre, email, password, rol, activo, urgenciaAsignada } = req.body;
-    const actualizacion = { nombre, email, rol, activo, urgenciaAsignada };
+    const actualizacion = { nombre, email, rol, activo };
+
+    if (req.usuario.rol === "admin_hospital") {
+      if (rol === "admin_sistema") return res.status(403).json({ error: "No puedes asignar rol admin_sistema." });
+      actualizacion.urgenciaAsignada = req.usuario.urgenciaAsignada;
+    } else {
+      actualizacion.urgenciaAsignada = urgenciaAsignada;
+    }
+
     if (password) actualizacion.password = password;
 
     const usuario = await Usuario.findByIdAndUpdate(req.params.id, actualizacion, {
-      new: true,
-      runValidators: true,
+      new: true, runValidators: true,
     }).select("-password");
-
-    if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
 
     await AuditoriaLog.create({
       codigoAcceso: "ADMIN",
@@ -189,15 +212,15 @@ router.put("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, r
 });
 
 // DELETE /usuarios/:id — desactivar (soft delete)
-router.delete("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
+router.delete("/:id", verificarToken, requireRolJWT("admin_sistema", "admin_hospital"), async (req, res) => {
   try {
-    const usuario = await Usuario.findByIdAndUpdate(
-      req.params.id,
-      { activo: false },
-      { new: true }
-    ).select("-password");
+    const objetivo = await Usuario.findById(req.params.id);
+    if (!objetivo) return res.status(404).json({ error: "Usuario no encontrado." });
+    if (!esDeHospital(req, objetivo)) return res.status(403).json({ error: "Sin acceso a este usuario." });
 
-    if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
+    const usuario = await Usuario.findByIdAndUpdate(
+      req.params.id, { activo: false }, { new: true }
+    ).select("-password");
 
     await AuditoriaLog.create({
       codigoAcceso: "ADMIN",
@@ -210,6 +233,30 @@ router.delete("/:id", verificarToken, requireRolJWT("admin_sistema"), async (req
     res.json({ mensaje: "Usuario desactivado correctamente.", usuario });
   } catch (err) {
     res.status(500).json({ error: "Error al desactivar usuario." });
+  }
+});
+
+// DELETE /usuarios/:id/permanente — borrado permanente
+router.delete("/:id/permanente", verificarToken, requireRolJWT("admin_sistema", "admin_hospital"), async (req, res) => {
+  try {
+    const objetivo = await Usuario.findById(req.params.id);
+    if (!objetivo) return res.status(404).json({ error: "Usuario no encontrado." });
+    if (!esDeHospital(req, objetivo)) return res.status(403).json({ error: "Sin acceso a este usuario." });
+
+    const usuario = await Usuario.findByIdAndDelete(req.params.id);
+    if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
+
+    await AuditoriaLog.create({
+      codigoAcceso: "ADMIN",
+      accion: "eliminacion_usuario",
+      detalle: `Usuario eliminado permanentemente: ${usuario.email}`,
+      realizadoPor: req.usuario.rol,
+      ip: req.ip,
+    });
+
+    res.json({ mensaje: "Usuario eliminado permanentemente." });
+  } catch (err) {
+    res.status(500).json({ error: "Error al eliminar usuario." });
   }
 });
 

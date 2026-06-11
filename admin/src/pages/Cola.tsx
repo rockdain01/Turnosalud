@@ -2,6 +2,7 @@ import { SaturationBadge } from '@/components/ui/SaturationBadge';
 import { colors, ESTADO_LABELS } from '@/constants/theme';
 import {
   useAtenderPaciente,
+  useActualizarEstado,
   useAumentarEspera,
   useColaByUrgencia,
   useEnviarMensajeMasivo,
@@ -10,8 +11,15 @@ import {
 } from '@/hooks/useUrgencias';
 import type { NivelColapso } from '@/types';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { authStore } from '@/store/auth';
+
+const ESTADOS: { value: NivelColapso; label: string }[] = [
+  { value: 'disponible', label: 'Disponible' },
+  { value: 'saturada', label: 'Saturada' },
+  { value: 'colapsada', label: 'Colapsada' },
+  { value: 'sin_informacion', label: 'Sin información' },
+];
 
 const MOTIVOS_PREDETERMINADOS = [
   'Alta demanda de pacientes',
@@ -33,6 +41,7 @@ const TRIAGE_OPTIONS = [
 export function Cola() {
   const user = authStore.getUser();
   const isRestricted = user?.rol !== 'admin_sistema';
+  const canCambiarEstado = user?.rol === 'admin_sistema' || user?.rol === 'admin_hospital';
   const [searchParams, setSearchParams] = useSearchParams();
   const [motivoEspera, setMotivoEspera] = useState('');
   const [motivoCustom, setMotivoCustom] = useState(false);
@@ -42,18 +51,36 @@ export function Cola() {
   const [mensajeMasivo, setMensajeMasivo] = useState('');
   const [tipoMensaje, setTipoMensaje] = useState('info');
   const [mensajeEnviado, setMensajeEnviado] = useState<string | null>(null);
+  const [showEstadoModal, setShowEstadoModal] = useState(false);
+  const [nuevoEstado, setNuevoEstado] = useState<NivelColapso>('disponible');
+  const [vigencia, setVigencia] = useState(60);
+  const [estadoMsg, setEstadoMsg] = useState<string | null>(null);
 
   const urgenciaId = isRestricted
     ? (user?.urgenciaAsignada ?? '')
     : (searchParams.get('urgenciaId') ?? '');
   const { data: urgencias } = useUrgencias();
-  const { data: colaData, isLoading } = useColaByUrgencia(urgenciaId || null);
+  const { data: colaData, isLoading, isError: colaError } = useColaByUrgencia(urgenciaId || null);
   const atender = useAtenderPaciente();
   const aumentar = useAumentarEspera();
   const ingresar = useIngresarPaciente();
   const enviarMasivo = useEnviarMensajeMasivo();
+  const actualizarEstado = useActualizarEstado();
 
   const urgenciaSelected = urgencias?.find((u) => u._id === urgenciaId);
+
+  async function handleActualizarEstado(e: React.FormEvent) {
+    e.preventDefault();
+    if (!urgenciaId) return;
+    try {
+      const res = await actualizarEstado.mutateAsync({ id: urgenciaId, nuevoEstado, vigenciaMinutos: vigencia });
+      setEstadoMsg(res.mensaje);
+      setShowEstadoModal(false);
+    } catch (err: unknown) {
+      setEstadoMsg(err instanceof Error ? err.message : 'Error al actualizar estado');
+      setShowEstadoModal(false);
+    }
+  }
 
   async function handleIngresar() {
     if (!selectedTriage || !urgenciaId) return;
@@ -67,9 +94,18 @@ export function Cola() {
       <div style={{ marginBottom: 28 }}>
         <h1 style={{ fontSize: 24, fontWeight: 700, color: colors.textPrimary }}>Gestión de Colas</h1>
         <p style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
-          Selecciona una urgencia para ver y gestionar su cola
+          {isRestricted ? 'Cola de tu urgencia asignada' : 'Selecciona una urgencia para ver y gestionar su cola'}
         </p>
       </div>
+
+      {isRestricted && !urgenciaId && (
+        <div style={{
+          background: '#FFF3CD', border: '1px solid #FFC107', borderRadius: 12,
+          padding: '16px 20px', color: '#856404', fontSize: 14,
+        }}>
+          No tienes urgencia asignada. Contacta al administrador del sistema.
+        </div>
+      )}
 
       {!isRestricted && (
         <div style={{ marginBottom: 20 }}>
@@ -90,7 +126,87 @@ export function Cola() {
         </div>
       )}
 
-      {urgenciaId && urgenciaSelected && (
+      {urgenciaId && colaError && (
+        <div style={{
+          background: '#FEE2E2', border: '1px solid #EF4444', borderRadius: 12,
+          padding: '16px 20px', color: '#991B1B', fontSize: 14,
+        }}>
+          Error al cargar la cola. Tu sesión puede haber expirado o no tienes acceso a esta urgencia. Cierra sesión y vuelve a entrar.
+        </div>
+      )}
+
+      {showEstadoModal && urgenciaId && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+        }}>
+          <div style={{ background: colors.surface, borderRadius: 16, padding: 32, width: 380, border: `1px solid ${colors.border}` }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700, color: colors.textPrimary, marginBottom: 24 }}>
+              Actualizar estado manualmente
+            </h2>
+            <form onSubmit={handleActualizarEstado} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
+                  Nuevo estado
+                </label>
+                <select
+                  value={nuevoEstado}
+                  onChange={(e) => setNuevoEstado(e.target.value as NivelColapso)}
+                  style={{
+                    width: '100%', padding: '10px 12px', borderRadius: 8, fontSize: 14,
+                    border: `1px solid ${colors.border}`, background: colors.background, color: colors.textPrimary,
+                  }}
+                >
+                  {ESTADOS.map((e) => (
+                    <option key={e.value} value={e.value}>{e.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
+                  Vigencia en minutos (luego retoma cálculo automático)
+                </label>
+                <input
+                  type="number"
+                  value={vigencia}
+                  onChange={(e) => setVigencia(Number(e.target.value))}
+                  min={1}
+                  style={{
+                    width: '100%', padding: '10px 12px', borderRadius: 8, fontSize: 14,
+                    border: `1px solid ${colors.border}`, background: colors.background,
+                    color: colors.textPrimary, boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+                <button
+                  type="submit"
+                  disabled={actualizarEstado.isPending}
+                  style={{
+                    flex: 1, padding: '12px', background: colors.primary, color: colors.white,
+                    border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                    opacity: actualizarEstado.isPending ? 0.6 : 1,
+                  }}
+                >
+                  {actualizarEstado.isPending ? 'Aplicando...' : 'Aplicar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEstadoModal(false)}
+                  style={{
+                    padding: '12px 20px', background: 'transparent', color: colors.textSecondary,
+                    border: `1px solid ${colors.border}`, borderRadius: 10, cursor: 'pointer', fontSize: 14,
+                  }}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {urgenciaId && !colaError && (
         <div style={{ display: 'grid', gap: 20 }}>
 
           {/* Agregar paciente */}
@@ -181,12 +297,46 @@ export function Cola() {
             justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16,
           }}>
             <div>
-              <h2 style={{ fontSize: 18, fontWeight: 700, color: colors.textPrimary }}>{urgenciaSelected.nombre}</h2>
+              <h2 style={{ fontSize: 18, fontWeight: 700, color: colors.textPrimary }}>{urgenciaSelected?.nombre ?? '...'}</h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
-                <SaturationBadge nivel={urgenciaSelected.estadoActual.nivelColapso as NivelColapso} />
+                {urgenciaSelected && <SaturationBadge nivel={urgenciaSelected.estadoActual.nivelColapso as NivelColapso} />}
                 <span style={{ fontSize: 13, color: colors.textSecondary }}>
-                  {urgenciaSelected.estadoActual.pacientesEnEspera} en espera · {urgenciaSelected.estadoActual.tiempoEstimado} min
+                  {urgenciaSelected ? `${urgenciaSelected.estadoActual.pacientesEnEspera} en espera · ${urgenciaSelected.estadoActual.tiempoEstimado} min` : ''}
                 </span>
+              </div>
+              {estadoMsg && (
+                <p style={{ fontSize: 12, color: colors.saturation.disponible, marginTop: 8, fontWeight: 600, margin: '8px 0 0' }}>
+                  {estadoMsg}
+                </p>
+              )}
+              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                <Link
+                  to={`/urgencias/${urgenciaId}/panel`}
+                  style={{
+                    padding: '7px 14px', background: 'transparent', color: colors.primary,
+                    border: `1px solid ${colors.primary}`, borderRadius: 8,
+                    textDecoration: 'none', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
+                  }}
+                >
+                  Ver panel
+                </Link>
+                {canCambiarEstado && urgenciaSelected && (
+                  <button
+                    onClick={() => {
+                      setNuevoEstado(urgenciaSelected.estadoActual.nivelColapso as NivelColapso);
+                      setVigencia(60);
+                      setEstadoMsg(null);
+                      setShowEstadoModal(true);
+                    }}
+                    style={{
+                      padding: '7px 14px', background: 'transparent', color: colors.textSecondary,
+                      border: `1px solid ${colors.border}`, borderRadius: 8,
+                      cursor: 'pointer', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
+                    }}
+                  >
+                    Cambiar estado
+                  </button>
+                )}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>

@@ -1,4 +1,4 @@
-import { useParams, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { colors } from '@/constants/theme';
 import { useUrgencia, usePanelUrgencia, useHistorialEstado, useActualizarEstado } from '@/hooks/useUrgencias';
 import { SaturationBadge } from '@/components/ui/SaturationBadge';
@@ -73,13 +73,7 @@ export function PanelUrgencia() {
 
   return (
     <div>
-      <div style={{ marginBottom: 20 }}>
-        <Link to="/urgencias" style={{ fontSize: 13, color: colors.primary, textDecoration: 'none' }}>
-          ← Volver a urgencias
-        </Link>
-      </div>
-
-      <div style={{ marginBottom: 28, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+<div style={{ marginBottom: 28, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <h1 style={{ fontSize: 24, fontWeight: 700, color: colors.textPrimary }}>
             {urgencia?.nombre ?? 'Cargando...'}
