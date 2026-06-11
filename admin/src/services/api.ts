@@ -247,7 +247,13 @@ export const api = {
   },
 
   demo: {
-    reset: () => request(ENDPOINTS.demo.reset, { method: 'POST' }),
+    reset: () => request<{
+      mensaje: string;
+      urgenciasCreadas: number;
+      pacientesActivos: number;
+      pacientesHistorico: number;
+      usuariosDemo: number;
+    }>(ENDPOINTS.demo.reset, { method: 'POST' }),
   },
 };
 
