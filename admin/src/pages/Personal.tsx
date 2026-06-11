@@ -44,6 +44,15 @@ export function Personal() {
     }
   }
 
+  async function handleIniciarPropio() {
+    if (!urgenciaId || !user) return;
+    try {
+      await iniciar.mutateAsync({ urgenciaId, personalId: user.id, nombre: user.nombre, rol: 'medico' });
+    } catch {
+      // silencioso — el error se verá en el estado de la mutation si es necesario
+    }
+  }
+
   async function handleFinalizar(personalId: string) {
     if (!urgenciaId) return;
     await finalizar.mutateAsync({ urgenciaId, personalId });
@@ -78,13 +87,15 @@ export function Personal() {
         {urgenciaId && (
           <>
             <button
-              onClick={() => setShowForm(true)}
+              onClick={user?.rol === 'personal_medico' ? handleIniciarPropio : () => setShowForm(true)}
+              disabled={user?.rol === 'personal_medico' && iniciar.isPending}
               style={{
                 padding: '10px 20px', background: colors.saturation.disponible, color: colors.white,
                 border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                opacity: user?.rol === 'personal_medico' && iniciar.isPending ? 0.6 : 1,
               }}
             >
-              + Iniciar turno
+              {user?.rol === 'personal_medico' && iniciar.isPending ? 'Iniciando...' : '+ Iniciar turno'}
             </button>
             <button
               onClick={() => setShowHistorial(!showHistorial)}

@@ -310,16 +310,18 @@ export function Cola() {
                 </p>
               )}
               <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                <Link
-                  to={`/urgencias/${urgenciaId}/panel`}
-                  style={{
-                    padding: '7px 14px', background: 'transparent', color: colors.primary,
-                    border: `1px solid ${colors.primary}`, borderRadius: 8,
-                    textDecoration: 'none', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
-                  }}
-                >
-                  Ver panel
-                </Link>
+                {user?.rol !== 'personal_medico' && (
+                  <Link
+                    to={`/urgencias/${urgenciaId}/panel`}
+                    style={{
+                      padding: '7px 14px', background: 'transparent', color: colors.primary,
+                      border: `1px solid ${colors.primary}`, borderRadius: 8,
+                      textDecoration: 'none', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
+                    }}
+                  >
+                    Ver panel
+                  </Link>
+                )}
                 {canCambiarEstado && urgenciaSelected && (
                   <button
                     onClick={() => {
