@@ -94,6 +94,10 @@ exports.generarReporteHistorico = async (req, res) => {
 
         const groupId = buildGroupId(agruparPor);
 
+        // capacidadBase es capacidad diaria; escalarla al período agrupado para que % sea comparable
+        const diasPorPeriodo = { dia: 1, semana: 7, mes: 30, franja: 1 };
+        const multiplicadorCapacidad = diasPorPeriodo[agruparPor] ?? 1;
+
         const reporte = await PacienteCola.aggregate([
             { $match: filtro },
             {
@@ -118,7 +122,7 @@ exports.generarReporteHistorico = async (req, res) => {
                     nivelOcupacion: {
                         $cond: {
                             if:   { $gt: [{ $ifNull: ['$capacidadBase', 0] }, 0] },
-                            then: { $divide: ['$pacientesAtendidos', '$capacidadBase'] },
+                            then: { $divide: ['$pacientesAtendidos', { $multiply: ['$capacidadBase', multiplicadorCapacidad] }] },
                             else: 0,
                         }
                     }
