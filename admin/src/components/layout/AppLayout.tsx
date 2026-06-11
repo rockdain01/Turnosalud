@@ -10,7 +10,7 @@ const ROL_LABEL: Record<string, string> = {
 };
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: '/icons/icons8-tablero-48.png',        roles: ['admin_sistema', 'admin_hospital'] },
+  { to: '/', label: 'Dashboard', icon: '/icons/icons8-tablero-48.png',        roles: ['admin_sistema'] },
   { to: '/cola', label: 'Colas', icon: '/icons/icons8-salud-48.png',           roles: ['personal_medico', 'jefe_turno', 'admin_hospital', 'admin_sistema'] },
   { to: '/personal', label: 'Personal', icon: '/icons/icons8-cuidado-de-la-salud-64.png', roles: ['jefe_turno', 'admin_hospital', 'admin_sistema'] },
   { to: '/reportes', label: 'Reportes', icon: '/icons/icons8-tablero-48.png', roles: ['admin_sistema'] },

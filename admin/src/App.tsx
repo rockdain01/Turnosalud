@@ -44,7 +44,7 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
 
-              <Route element={<ProtectedRoute roles={['admin_sistema', 'admin_hospital']} />}>
+              <Route element={<ProtectedRoute roles={['admin_sistema']} />}>
                 <Route index element={<Dashboard />} />
               </Route>
 
