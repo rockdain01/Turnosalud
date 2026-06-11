@@ -7,7 +7,7 @@ import { Demo } from '@/pages/Demo';
 import { Usuarios } from '@/pages/Usuarios';
 import { Reportes } from '@/pages/Reportes';
 import { Personal } from '@/pages/Personal';
-import { SalaEspera } from '@/pages/SalaEspera';
+import { SalaEsperaPublica } from '@/pages/SalaEsperaPublica';
 import { PanelUrgencia } from '@/pages/PanelUrgencia';
 import { Login } from '@/pages/Login';
 import { authStore } from '@/store/auth';
@@ -39,11 +39,12 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/sala-publica" element={<SalaEsperaPublica />} />
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
 
-              <Route element={<ProtectedRoute roles={['admin_sistema']} />}>
+              <Route element={<ProtectedRoute roles={['admin_sistema', 'admin_hospital']} />}>
                 <Route index element={<Dashboard />} />
               </Route>
 
@@ -53,7 +54,6 @@ export default function App() {
 
               <Route element={<ProtectedRoute roles={['personal_medico', 'jefe_turno', 'admin_hospital', 'admin_sistema']} />}>
                 <Route path="cola" element={<Cola />} />
-                <Route path="sala-espera" element={<SalaEspera />} />
               </Route>
 
               <Route element={<ProtectedRoute roles={['jefe_turno', 'admin_hospital', 'admin_sistema']} />}>

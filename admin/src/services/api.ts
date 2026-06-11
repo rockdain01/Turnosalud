@@ -109,6 +109,11 @@ export const api = {
       }),
     getByUrgencia: (id: string) =>
       buildRequest(jwtHeaders())(ENDPOINTS.cola.byUrgencia(id)) as Promise<UrgenciaColaResumen>,
+    getSalaPublica: (id: string) =>
+      request<{
+        urgencia: { id: string; nombre: string; comuna: string; tiempoEstimado: number };
+        pacientesActivos: { _id: string; codigoAcceso: string; triage: number; tiempoEstimado: number; estado: string }[];
+      }>(ENDPOINTS.cola.salaPublica(id)),
     atender: (codigo: string) =>
       buildRequest(jwtHeaders())(ENDPOINTS.cola.atender(codigo), {
         method: 'PUT',

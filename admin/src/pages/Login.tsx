@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { colors } from '@/constants/theme';
 import { api } from '@/services/api';
 import { authStore } from '@/store/auth';
@@ -114,6 +114,20 @@ export function Login() {
             {loading ? 'Iniciando sesión...' : 'Iniciar sesión'}
           </button>
         </form>
+
+        <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${colors.border}` }}>
+          <Link
+            to="/sala-publica"
+            style={{
+              display: 'block', width: '100%', padding: '11px', textAlign: 'center',
+              background: 'transparent', border: `1px solid ${colors.border}`,
+              borderRadius: 10, fontSize: 14, fontWeight: 600,
+              color: colors.textSecondary, textDecoration: 'none', boxSizing: 'border-box',
+            }}
+          >
+            Modo sala de espera
+          </Link>
+        </div>
       </div>
     </div>
   );

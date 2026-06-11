@@ -30,6 +30,15 @@ export function useColaByUrgencia(urgenciaId: string | null) {
   });
 }
 
+export function useColaPublica(urgenciaId: string | null) {
+  return useQuery({
+    queryKey: QUERY_KEYS.colaPublica(urgenciaId ?? ''),
+    queryFn: () => api.cola.getSalaPublica(urgenciaId!),
+    enabled: Boolean(urgenciaId),
+    refetchInterval: POLLING_INTERVALS.cola,
+  });
+}
+
 // HU-18
 export function usePanelUrgencia(urgenciaId: string | null) {
   return useQuery({
