@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { colors } from '@/constants/theme';
 import { authStore } from '@/store/auth';
-import { useCrearUsuario, useDesactivarUsuario, useEditarUsuario, useUsuarios } from '@/hooks/useUsuarios';
+import { useBorrarUsuario, useCrearUsuario, useDesactivarUsuario, useEditarUsuario, useUsuarios } from '@/hooks/useUsuarios';
 import { useUrgencias } from '@/hooks/useUrgencias';
 import type { CrearUsuarioPayload, Usuario } from '@/types';
 
@@ -29,16 +29,24 @@ export function Usuarios() {
   const crear = useCrearUsuario();
   const editar = useEditarUsuario();
   const desactivar = useDesactivarUsuario();
+  const borrar = useBorrarUsuario();
+
+  const isAdminSistema = user?.rol === 'admin_sistema';
+  const isAdminHospital = user?.rol === 'admin_hospital';
 
   const [showForm, setShowForm] = useState(false);
   const [editTarget, setEditTarget] = useState<Usuario | null>(null);
   const [form, setForm] = useState<CrearUsuarioPayload>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDesactivar, setConfirmDesactivar] = useState<string | null>(null);
+  const [confirmBorrar, setConfirmBorrar] = useState<string | null>(null);
 
   function openCreate() {
     setEditTarget(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      urgenciaAsignada: isAdminHospital ? (user?.urgenciaAsignada ?? null) : null,
+    });
     setFormError(null);
     setShowForm(true);
   }
@@ -50,7 +58,9 @@ export function Usuarios() {
       email: u.email,
       password: '',
       rol: u.rol,
-      urgenciaAsignada: u.urgenciaAsignada?._id ?? null,
+      urgenciaAsignada: isAdminHospital
+        ? (user?.urgenciaAsignada ?? null)
+        : (u.urgenciaAsignada?._id ?? null),
     });
     setFormError(null);
     setShowForm(true);
@@ -178,25 +188,36 @@ export function Usuarios() {
               </div>
 
               {(form.rol === 'personal_medico' || form.rol === 'jefe_turno' || form.rol === 'admin_hospital') && (
-                <div>
-                  <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
-                    Urgencia asignada
-                  </label>
-                  <select
-                    value={form.urgenciaAsignada ?? ''}
-                    onChange={(e) => setForm({ ...form, urgenciaAsignada: e.target.value || null })}
-                    style={{
-                      width: '100%', padding: '10px 12px', borderRadius: 8, fontSize: 14,
-                      border: `1px solid ${colors.border}`, background: colors.background,
-                      color: colors.textPrimary, boxSizing: 'border-box',
-                    }}
-                  >
-                    <option value="">Sin asignar</option>
-                    {urgencias?.map((u) => (
-                      <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
-                    ))}
-                  </select>
-                </div>
+                isAdminHospital ? (
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
+                      Urgencia asignada
+                    </label>
+                    <p style={{ fontSize: 13, color: colors.textPrimary, margin: 0, padding: '10px 12px', background: colors.background, borderRadius: 8, border: `1px solid ${colors.border}` }}>
+                      {urgencias?.find((u) => u._id === user?.urgenciaAsignada)?.nombre ?? 'Tu urgencia asignada'}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
+                      Urgencia asignada
+                    </label>
+                    <select
+                      value={form.urgenciaAsignada ?? ''}
+                      onChange={(e) => setForm({ ...form, urgenciaAsignada: e.target.value || null })}
+                      style={{
+                        width: '100%', padding: '10px 12px', borderRadius: 8, fontSize: 14,
+                        border: `1px solid ${colors.border}`, background: colors.background,
+                        color: colors.textPrimary, boxSizing: 'border-box',
+                      }}
+                    >
+                      <option value="">Sin asignar</option>
+                      {urgencias?.map((u) => (
+                        <option key={u._id} value={u._id}>{u.nombre} ({u.comuna})</option>
+                      ))}
+                    </select>
+                  </div>
+                )
               )}
 
               {formError && (
@@ -268,7 +289,7 @@ export function Usuarios() {
                       {u.activo ? 'Activo' : 'Inactivo'}
                     </span>
                   </td>
-                  <td style={{ padding: '12px 16px', display: 'flex', gap: 8 }}>
+                  <td style={{ padding: '12px 16px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       onClick={() => openEdit(u)}
                       style={{
@@ -313,6 +334,43 @@ export function Usuarios() {
                           }}
                         >
                           Desactivar
+                        </button>
+                      )
+                    )}
+                    {isAdminSistema && (
+                      confirmBorrar === u._id ? (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            onClick={async () => {
+                              await borrar.mutateAsync(u._id);
+                              setConfirmBorrar(null);
+                            }}
+                            style={{
+                              padding: '6px 12px', background: '#7C3AED', color: colors.white,
+                              border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600,
+                            }}
+                          >
+                            Borrar definitivo
+                          </button>
+                          <button
+                            onClick={() => setConfirmBorrar(null)}
+                            style={{
+                              padding: '6px 10px', background: 'transparent', color: colors.textSecondary,
+                              border: `1px solid ${colors.border}`, borderRadius: 6, cursor: 'pointer', fontSize: 12,
+                            }}
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmBorrar(u._id)}
+                          style={{
+                            padding: '6px 14px', background: 'transparent', color: '#7C3AED',
+                            border: '1px solid #7C3AED', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600,
+                          }}
+                        >
+                          Borrar
                         </button>
                       )
                     )}

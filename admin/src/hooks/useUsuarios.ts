@@ -37,3 +37,11 @@ export function useDesactivarUsuario() {
     onSuccess: () => qc.invalidateQueries({ queryKey: QUERY_KEYS.usuarios }),
   });
 }
+
+export function useBorrarUsuario() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.usuarios.borrarPermanente(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: QUERY_KEYS.usuarios }),
+  });
+}

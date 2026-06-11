@@ -32,6 +32,7 @@ export const ENDPOINTS = {
     login: '/usuarios/login',
     list: '/usuarios',
     byId: (id: string) => `/usuarios/${id}`,
+    borrarPermanente: (id: string) => `/usuarios/${id}/permanente`,
     auditoria: '/usuarios/auditoria/logs',
   },
   privacidad: '/privacidad',
