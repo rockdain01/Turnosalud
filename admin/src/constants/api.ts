@@ -15,6 +15,7 @@ export const ENDPOINTS = {
     atender: (codigo: string) => `/cola/${codigo}/atender`,
     aumentarEspera: (urgenciaId: string) => `/cola/${urgenciaId}/aumentar-espera`,
     byUrgencia: (urgenciaId: string) => `/cola/urgencia/${urgenciaId}`,
+    salaPublica: (urgenciaId: string) => `/cola/sala-publica/${urgenciaId}`,
     mensajeMasivo: (urgenciaId: string) => `/cola/urgencia/${urgenciaId}/mensaje-masivo`,
   },
   personal: {
@@ -48,6 +49,7 @@ export const QUERY_KEYS = {
   urgencias: ['urgencias'] as const,
   urgencia: (id: string) => ['urgencias', id] as const,
   colaByUrgencia: (id: string) => ['cola', 'urgencia', id] as const,
+  colaPublica: (id: string) => ['cola', 'publica', id] as const,
   panel: (id: string) => ['panel', id] as const,
   estadoHistorial: (id: string) => ['estado-historial', id] as const,
   personalActivos: (id: string) => ['personal-activos', id] as const,

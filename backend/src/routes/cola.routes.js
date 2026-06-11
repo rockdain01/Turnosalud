@@ -109,6 +109,44 @@ router.post("/ingresar", async (req, res) => {
   }
 });
 
+// ─── GET /cola/sala-publica/:urgenciaId ──────────────────────────────────────
+// Público — solo datos de display para pantalla sala espera (sin auth)
+router.get("/sala-publica/:urgenciaId", async (req, res) => {
+  try {
+    const { urgenciaId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(urgenciaId)) {
+      return res.status(400).json({ error: "ID de urgencia inválido" });
+    }
+    const urgencia = await Urgencia.findById(urgenciaId);
+    if (!urgencia) {
+      return res.status(404).json({ error: "Urgencia no encontrada" });
+    }
+    const pacientes = await PacienteCola.find({
+      urgenciaId,
+      estado: { $in: ["en_espera", "proximo"] },
+    }).sort({ estado: 1, triage: 1, tiempoEstimado: 1, horaIngreso: 1 });
+
+    res.json({
+      urgencia: {
+        id: urgencia._id,
+        nombre: urgencia.nombre,
+        comuna: urgencia.comuna,
+        tiempoEstimado: urgencia.estadoActual.tiempoEstimado,
+      },
+      pacientesActivos: pacientes.map((p) => ({
+        _id: p._id,
+        codigoAcceso: p.codigoAcceso,
+        triage: p.triage,
+        tiempoEstimado: p.tiempoEstimado,
+        estado: p.estado,
+      })),
+    });
+  } catch (error) {
+    console.error("Error sala pública:", error);
+    res.status(500).json({ error: "Error obteniendo datos de sala" });
+  }
+});
+
 // ─── GET /cola/:codigoAcceso ──────────────────────────────────────────────────
 // Sin cambios de acceso: el paciente consulta su propio estado con su código
 router.get("/:codigoAcceso", async (req, res) => {
