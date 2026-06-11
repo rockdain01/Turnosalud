@@ -198,7 +198,7 @@ export function Reportes() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: colors.background }}>
-                  {['Período', 'Urgencia', 'Pacientes atendidos', 'Tiempo promedio espera', 'Nivel ocupación'].map((h) => (
+                  {['Período', 'Urgencia', 'Pacientes atendidos', 'Tiempo promedio espera', 'Prom. pac./día'].map((h) => (
                     <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: colors.textSecondary }}>{h}</th>
                   ))}
                 </tr>
@@ -210,21 +210,8 @@ export function Reportes() {
                     <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 600, color: colors.textPrimary }}>{row.urgencia || '—'}</td>
                     <td style={{ padding: '12px 16px', fontSize: 14, fontWeight: 700, color: colors.textPrimary }}>{row.pacientesAtendidos}</td>
                     <td style={{ padding: '12px 16px', fontSize: 14, color: colors.textPrimary }}>{row.tiempoPromedioEspera} min</td>
-                    <td style={{ padding: '12px 16px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <div style={{ flex: 1, height: 6, background: colors.border, borderRadius: 3, maxWidth: 80 }}>
-                          <div style={{
-                            height: '100%', borderRadius: 3,
-                            width: `${Math.min(row.nivelOcupacion * 100, 100)}%`,
-                            background: row.nivelOcupacion > 0.8 ? colors.saturation.colapsada
-                              : row.nivelOcupacion > 0.5 ? colors.saturation.saturada
-                              : colors.saturation.disponible,
-                          }} />
-                        </div>
-                        <span style={{ fontSize: 12, color: colors.textSecondary }}>
-                          {Math.round(row.nivelOcupacion * 100)}%
-                        </span>
-                      </div>
+                    <td style={{ padding: '12px 16px', fontSize: 14, color: colors.textPrimary }}>
+                      {row.promedioDiario} pac/día
                     </td>
                   </tr>
                 ))}
