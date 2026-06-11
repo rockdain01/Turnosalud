@@ -337,7 +337,7 @@ export function Usuarios() {
                         </button>
                       )
                     )}
-                    {isAdminSistema && (
+                    {(isAdminSistema || isAdminHospital) && (
                       confirmBorrar === u._id ? (
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button
