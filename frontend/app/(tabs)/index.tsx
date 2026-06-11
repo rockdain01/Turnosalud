@@ -52,29 +52,31 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [filtros, setFiltros] = useState<Set<string>>(new Set());
 
+  async function fetchUrgencias() {
+    try {
+      const response = await fetch(API_URL);
+      if (!response.ok) throw new Error('No se pudieron cargar las urgencias');
+      const data = await response.json();
+      setUrgencias(data);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
   useEffect(() => {
     async function cargarDatos() {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
-
         if (status === 'granted') {
           const currentLocation = await Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.High,
           });
-
           setLocation(currentLocation);
         } else {
           setErrorMsg('Permiso de ubicación denegado');
         }
 
-        const response = await fetch(API_URL);
-
-        if (!response.ok) {
-          throw new Error('No se pudieron cargar las urgencias');
-        }
-
-        const data = await response.json();
-        setUrgencias(data);
+        await fetchUrgencias();
       } catch (error) {
         console.error(error);
         setErrorMsg('Error cargando datos del sistema');
@@ -84,6 +86,9 @@ export default function HomeScreen() {
     }
 
     cargarDatos();
+
+    const interval = setInterval(fetchUrgencias, 30_000);
+    return () => clearInterval(interval);
   }, []);
 
   function toggleFiltro(nivel: string) {
@@ -134,7 +139,7 @@ export default function HomeScreen() {
 
           {urgenciasFiltradas.map((hospital) => (
             <Marker
-              key={hospital._id}
+              key={`${hospital._id}-${hospital.estadoActual.nivelColapso}`}
               coordinate={{
                 latitude: hospital.ubicacion.lat,
                 longitude: hospital.ubicacion.lng,

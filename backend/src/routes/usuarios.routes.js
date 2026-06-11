@@ -236,9 +236,13 @@ router.delete("/:id", verificarToken, requireRolJWT("admin_sistema", "admin_hosp
   }
 });
 
-// DELETE /usuarios/:id/permanente — borrado permanente (solo admin_sistema)
-router.delete("/:id/permanente", verificarToken, requireRolJWT("admin_sistema"), async (req, res) => {
+// DELETE /usuarios/:id/permanente — borrado permanente
+router.delete("/:id/permanente", verificarToken, requireRolJWT("admin_sistema", "admin_hospital"), async (req, res) => {
   try {
+    const objetivo = await Usuario.findById(req.params.id);
+    if (!objetivo) return res.status(404).json({ error: "Usuario no encontrado." });
+    if (!esDeHospital(req, objetivo)) return res.status(403).json({ error: "Sin acceso a este usuario." });
+
     const usuario = await Usuario.findByIdAndDelete(req.params.id);
     if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
 
