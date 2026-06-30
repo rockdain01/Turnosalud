@@ -3,6 +3,7 @@ import { colors } from '@/constants/theme';
 import { useReporteHistorico } from '@/hooks/useReportes';
 import { useUrgencias } from '@/hooks/useUrgencias';
 import { api } from '@/services/api';
+import { authStore } from '@/store/auth';
 
 const FRANJAS = [
   { value: 'todas', label: 'Todas las franjas' },
@@ -26,8 +27,10 @@ const defaultHasta = toDateStr(new Date());
 const defaultDesde = toDateStr(new Date(Date.now() - 30 * 86400_000));
 
 export function Reportes() {
+  const user = authStore.getUser();
+  const isAdminHospital = user?.rol === 'admin_hospital';
   const { data: urgencias } = useUrgencias();
-  const [urgenciaId, setUrgenciaId] = useState('');
+  const [urgenciaId, setUrgenciaId] = useState(isAdminHospital ? (user?.urgenciaAsignada ?? '') : '');
   const [fechaDesde, setFechaDesde] = useState(defaultDesde);
   const [fechaHasta, setFechaHasta] = useState(defaultHasta);
   const [franja, setFranja] = useState('todas');
@@ -73,16 +76,22 @@ export function Reportes() {
           <label style={{ fontSize: 12, fontWeight: 600, color: colors.textSecondary, display: 'block', marginBottom: 6 }}>
             Urgencia
           </label>
-          <select
-            value={urgenciaId}
-            onChange={(e) => setUrgenciaId(e.target.value)}
-            style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14, color: colors.textPrimary, background: colors.background }}
-          >
-            <option value="">Todas las urgencias</option>
-            {urgencias?.map((u) => (
-              <option key={u._id} value={u._id}>{u.nombre}</option>
-            ))}
-          </select>
+          {isAdminHospital ? (
+            <p style={{ fontSize: 14, color: colors.textPrimary, margin: 0, padding: '9px 12px', background: colors.background, borderRadius: 8, border: `1px solid ${colors.border}` }}>
+              {urgencias?.find((u) => u._id === user?.urgenciaAsignada)?.nombre ?? 'Tu urgencia asignada'}
+            </p>
+          ) : (
+            <select
+              value={urgenciaId}
+              onChange={(e) => setUrgenciaId(e.target.value)}
+              style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 14, color: colors.textPrimary, background: colors.background }}
+            >
+              <option value="">Todas las urgencias</option>
+              {urgencias?.map((u) => (
+                <option key={u._id} value={u._id}>{u.nombre}</option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div>
@@ -179,7 +188,7 @@ export function Reportes() {
 
       {error && (
         <p style={{ color: colors.saturation.colapsada, fontSize: 13 }}>
-          Error al generar reporte. Verifica que tienes rol admin_sistema.
+          Error al generar reporte. Verifica que tienes permisos para esta sección.
         </p>
       )}
 

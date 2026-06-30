@@ -65,8 +65,11 @@ export default function App() {
                 <Route path="usuarios" element={<Usuarios />} />
               </Route>
 
-              <Route element={<ProtectedRoute roles={['admin_sistema']} />}>
+              <Route element={<ProtectedRoute roles={['admin_sistema', 'admin_hospital']} />}>
                 <Route path="reportes" element={<Reportes />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={['admin_sistema']} />}>
                 <Route path="demo" element={<Demo />} />
               </Route>
 

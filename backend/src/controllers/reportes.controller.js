@@ -64,10 +64,18 @@ function buildSort(agruparPor) {
 
 exports.generarReporteHistorico = async (req, res) => {
     try {
-        const { urgenciaId, fechaDesde, fechaHasta, formato, franjaHoraria, agruparPor = 'dia' } = req.query;
+        let { urgenciaId, fechaDesde, fechaHasta, formato, franjaHoraria, agruparPor = 'dia' } = req.query;
 
         if (!fechaDesde || !fechaHasta) {
             return res.status(400).json({ error: 'Debes enviar fechaDesde y fechaHasta' });
+        }
+
+        // admin_hospital solo puede ver reportes de su propia urgencia, no de toda la red
+        if (req.usuario?.rol === 'admin_hospital') {
+            if (!req.usuario.urgenciaAsignada) {
+                return res.status(403).json({ error: 'No tienes una urgencia asignada.' });
+            }
+            urgenciaId = req.usuario.urgenciaAsignada;
         }
 
         const hasta = new Date(fechaHasta);
