@@ -14,6 +14,8 @@ const ROL_LABELS: Record<string, string> = {
   medico: 'Médico',
   enfermero: 'Enfermero/a',
   tecnico: 'Técnico',
+  jefe_turno: 'Jefe de turno',
+  admin_hospital: 'Admin hospital',
 };
 
 export function Personal() {
@@ -152,6 +154,10 @@ function GestionPersonal() {
   const iniciar = useIniciarTurno();
   const finalizar = useFinalizarTurno();
 
+  const puedeIniciarPropio = user?.rol === 'jefe_turno' || user?.rol === 'admin_hospital';
+  const yaEnTurnoPropio = activos?.personal.some((p) => p.personalId === user?.id) ?? false;
+  const [errorPropio, setErrorPropio] = useState<string | null>(null);
+
   async function handleIniciar(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -162,6 +168,19 @@ function GestionPersonal() {
       setForm({ personalId: '', nombre: '', rol: 'medico' });
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : 'Error al iniciar turno');
+    }
+  }
+
+  async function handleIniciarPropio() {
+    if (!urgenciaId || !user) return;
+    setErrorPropio(null);
+    try {
+      await iniciar.mutateAsync({
+        urgenciaId, personalId: user.id, nombre: user.nombre,
+        rol: user.rol as 'jefe_turno' | 'admin_hospital',
+      });
+    } catch (err: unknown) {
+      setErrorPropio(err instanceof Error ? err.message : 'Error al iniciar tu turno');
     }
   }
 
@@ -207,6 +226,19 @@ function GestionPersonal() {
             >
               + Iniciar turno
             </button>
+            {puedeIniciarPropio && !yaEnTurnoPropio && (
+              <button
+                onClick={handleIniciarPropio}
+                disabled={iniciar.isPending}
+                style={{
+                  padding: '10px 20px', background: 'transparent', color: colors.saturation.disponible,
+                  border: `1px solid ${colors.saturation.disponible}`, borderRadius: 10, cursor: 'pointer',
+                  fontSize: 14, fontWeight: 600, opacity: iniciar.isPending ? 0.6 : 1,
+                }}
+              >
+                {iniciar.isPending ? 'Iniciando...' : 'Iniciar mi turno'}
+              </button>
+            )}
             <button
               onClick={() => setShowHistorial(!showHistorial)}
               style={{
@@ -219,6 +251,12 @@ function GestionPersonal() {
           </>
         )}
       </div>
+
+      {errorPropio && (
+        <p style={{ fontSize: 13, color: colors.saturation.colapsada, marginTop: -12, marginBottom: 16 }}>
+          {errorPropio}
+        </p>
+      )}
 
       {showForm && (
         <div style={{

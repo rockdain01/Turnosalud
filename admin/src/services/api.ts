@@ -138,7 +138,7 @@ export const api = {
       urgenciaId: string;
       personalId: string;
       nombre: string;
-      rol: 'medico' | 'enfermero' | 'tecnico';
+      rol: 'medico' | 'enfermero' | 'tecnico' | 'jefe_turno' | 'admin_hospital';
     }) =>
       buildRequest(jwtHeaders())(ENDPOINTS.personal.iniciarTurno, {
         method: 'POST',
