@@ -7,6 +7,7 @@ import { Demo } from '@/pages/Demo';
 import { Usuarios } from '@/pages/Usuarios';
 import { Reportes } from '@/pages/Reportes';
 import { Personal } from '@/pages/Personal';
+import { Perfil } from '@/pages/Perfil';
 import { SalaEsperaPublica } from '@/pages/SalaEsperaPublica';
 import { PanelUrgencia } from '@/pages/PanelUrgencia';
 import { Login } from '@/pages/Login';
@@ -56,7 +57,7 @@ export default function App() {
                 <Route path="cola" element={<Cola />} />
               </Route>
 
-              <Route element={<ProtectedRoute roles={['jefe_turno', 'admin_hospital', 'admin_sistema']} />}>
+              <Route element={<ProtectedRoute roles={['personal_medico', 'jefe_turno', 'admin_hospital', 'admin_sistema']} />}>
                 <Route path="personal" element={<Personal />} />
               </Route>
 
@@ -68,6 +69,8 @@ export default function App() {
                 <Route path="reportes" element={<Reportes />} />
                 <Route path="demo" element={<Demo />} />
               </Route>
+
+              <Route path="perfil" element={<Perfil />} />
 
             </Route>
           </Route>

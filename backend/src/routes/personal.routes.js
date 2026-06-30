@@ -15,7 +15,7 @@ function checkUrgenciaAccess(getUrgenciaId) {
   };
 }
 
-const roles = ['admin_hospital', 'jefe_turno', 'admin_sistema'];
+const roles = ['admin_hospital', 'jefe_turno', 'admin_sistema', 'personal_medico'];
 
 router.post('/turno/iniciar',
   verificarToken, requireRolJWT(...roles),

@@ -95,6 +95,58 @@ router.post("/login", async (req, res) => {
   }
 });
 
+// ─── PERFIL PROPIO ────────────────────────────────────────────────────────────
+// Nota: estas rutas van antes de "/:id" para que "me" no sea interpretado como un ID.
+
+// GET /usuarios/me — ver mi propio perfil
+router.get("/me", verificarToken, async (req, res) => {
+  try {
+    const usuario = await Usuario.findById(req.usuario.id)
+      .select("-password")
+      .populate("urgenciaAsignada", "nombre comuna");
+    if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
+    res.json(usuario);
+  } catch (err) {
+    res.status(500).json({ error: "Error al obtener el perfil." });
+  }
+});
+
+// PUT /usuarios/me/password — cambiar mi propia contraseña
+router.put("/me/password", verificarToken, async (req, res) => {
+  try {
+    const { passwordActual, passwordNueva } = req.body;
+
+    if (!passwordActual || !passwordNueva) {
+      return res.status(400).json({ error: "Debes enviar la contraseña actual y la nueva." });
+    }
+    if (passwordNueva.length < 6) {
+      return res.status(400).json({ error: "La nueva contraseña debe tener al menos 6 caracteres." });
+    }
+
+    const usuario = await Usuario.findById(req.usuario.id).select("+password");
+    if (!usuario) return res.status(404).json({ error: "Usuario no encontrado." });
+
+    const passwordValido = await usuario.compararPassword(passwordActual);
+    if (!passwordValido) {
+      return res.status(401).json({ error: "La contraseña actual es incorrecta." });
+    }
+
+    usuario.password = passwordNueva;
+    await usuario.save();
+
+    await AuditoriaLog.create({
+      codigoAcceso: usuario._id.toString(),
+      accion: "cambio_password",
+      detalle: "El usuario cambió su propia contraseña",
+      realizadoPor: usuario.rol,
+    });
+
+    res.json({ mensaje: "Contraseña actualizada correctamente." });
+  } catch (err) {
+    res.status(500).json({ error: "Error al cambiar la contraseña." });
+  }
+});
+
 // ─── CRUD DE USUARIOS ────────────────────────────────────────────────────────
 
 function esDeHospital(req, usuario) {

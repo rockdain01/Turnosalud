@@ -244,6 +244,15 @@ export const api = {
       buildRequest(jwtHeaders())(ENDPOINTS.usuarios.borrarPermanente(id), {
         method: 'DELETE',
       }) as Promise<{ mensaje: string }>,
+
+    getMe: () =>
+      buildRequest(jwtHeaders())(ENDPOINTS.usuarios.me) as Promise<Usuario>,
+
+    cambiarPassword: (payload: { passwordActual: string; passwordNueva: string }) =>
+      buildRequest(jwtHeaders())(ENDPOINTS.usuarios.cambiarPassword, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }) as Promise<{ mensaje: string }>,
   },
 
   demo: {

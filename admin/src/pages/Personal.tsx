@@ -18,6 +18,127 @@ const ROL_LABELS: Record<string, string> = {
 
 export function Personal() {
   const user = authStore.getUser();
+  if (user?.rol === 'personal_medico') {
+    return <MiTurno />;
+  }
+  return <GestionPersonal />;
+}
+
+// Vista de autogestión para personal médico: solo puede iniciar/finalizar su propio turno.
+function MiTurno() {
+  const user = authStore.getUser();
+  const urgenciaId = user?.urgenciaAsignada ?? '';
+  const { data: activos, isLoading } = usePersonalActivos(urgenciaId || null);
+  const iniciar = useIniciarTurno();
+  const finalizar = useFinalizarTurno();
+  const [error, setError] = useState<string | null>(null);
+
+  const miTurno = activos?.personal.find((p) => p.personalId === user?.id);
+
+  async function handleIniciar() {
+    if (!urgenciaId || !user) return;
+    setError(null);
+    try {
+      await iniciar.mutateAsync({ urgenciaId, personalId: user.id, nombre: user.nombre, rol: 'medico' });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al iniciar turno');
+    }
+  }
+
+  async function handleFinalizar() {
+    if (!urgenciaId || !user) return;
+    setError(null);
+    try {
+      await finalizar.mutateAsync({ urgenciaId, personalId: user.id });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al finalizar turno');
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ marginBottom: 28 }}>
+        <h1 style={{ fontSize: 24, fontWeight: 700, color: colors.textPrimary }}>Mi turno</h1>
+        <p style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
+          Registra el inicio y el término de tu turno
+        </p>
+      </div>
+
+      {!urgenciaId ? (
+        <div style={{
+          padding: 40, textAlign: 'center', color: colors.textSecondary,
+          background: colors.surface, borderRadius: 16, border: `1px solid ${colors.border}`,
+        }}>
+          No tienes una urgencia asignada. Contacta a tu jefe de turno o administrador.
+        </div>
+      ) : isLoading ? (
+        <p style={{ color: colors.textSecondary }}>Cargando...</p>
+      ) : (
+        <div style={{
+          background: colors.surface, borderRadius: 16, border: `1px solid ${colors.border}`,
+          padding: 32, maxWidth: 420,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+            <span style={{
+              width: 10, height: 10, borderRadius: '50%',
+              background: miTurno ? colors.saturation.disponible : colors.textDisabled,
+            }} />
+            <span style={{ fontSize: 14, fontWeight: 600, color: colors.textPrimary }}>
+              {miTurno ? 'En turno' : 'Fuera de turno'}
+            </span>
+          </div>
+
+          {miTurno ? (
+            <>
+              <p style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 24 }}>
+                Iniciaste tu turno a las{' '}
+                <strong style={{ color: colors.textPrimary }}>
+                  {new Date(miTurno.horaInicioTurno).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}
+                </strong>
+              </p>
+              <button
+                onClick={handleFinalizar}
+                disabled={finalizar.isPending}
+                style={{
+                  width: '100%', padding: '12px', background: colors.saturation.saturada, color: colors.white,
+                  border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                  opacity: finalizar.isPending ? 0.6 : 1,
+                }}
+              >
+                {finalizar.isPending ? 'Finalizando...' : 'Finalizar turno'}
+              </button>
+            </>
+          ) : (
+            <>
+              <p style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 24 }}>
+                Marca el inicio de tu turno para que quede registrada la hora.
+              </p>
+              <button
+                onClick={handleIniciar}
+                disabled={iniciar.isPending}
+                style={{
+                  width: '100%', padding: '12px', background: colors.saturation.disponible, color: colors.white,
+                  border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                  opacity: iniciar.isPending ? 0.6 : 1,
+                }}
+              >
+                {iniciar.isPending ? 'Iniciando...' : 'Iniciar turno'}
+              </button>
+            </>
+          )}
+
+          {error && (
+            <p style={{ fontSize: 13, color: colors.saturation.colapsada, marginTop: 16, marginBottom: 0 }}>{error}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Vista de gestión para jefe de turno / admin hospital / admin sistema.
+function GestionPersonal() {
+  const user = authStore.getUser();
   const isRestricted = user?.rol !== 'admin_sistema';
   const { data: urgencias } = useUrgencias();
   const [urgenciaId, setUrgenciaId] = useState(isRestricted ? (user?.urgenciaAsignada ?? '') : '');
@@ -41,15 +162,6 @@ export function Personal() {
       setForm({ personalId: '', nombre: '', rol: 'medico' });
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : 'Error al iniciar turno');
-    }
-  }
-
-  async function handleIniciarPropio() {
-    if (!urgenciaId || !user) return;
-    try {
-      await iniciar.mutateAsync({ urgenciaId, personalId: user.id, nombre: user.nombre, rol: 'medico' });
-    } catch {
-      // silencioso — el error se verá en el estado de la mutation si es necesario
     }
   }
 
@@ -87,15 +199,13 @@ export function Personal() {
         {urgenciaId && (
           <>
             <button
-              onClick={user?.rol === 'personal_medico' ? handleIniciarPropio : () => setShowForm(true)}
-              disabled={user?.rol === 'personal_medico' && iniciar.isPending}
+              onClick={() => setShowForm(true)}
               style={{
                 padding: '10px 20px', background: colors.saturation.disponible, color: colors.white,
                 border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
-                opacity: user?.rol === 'personal_medico' && iniciar.isPending ? 0.6 : 1,
               }}
             >
-              {user?.rol === 'personal_medico' && iniciar.isPending ? 'Iniciando...' : '+ Iniciar turno'}
+              + Iniciar turno
             </button>
             <button
               onClick={() => setShowHistorial(!showHistorial)}

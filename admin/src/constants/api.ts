@@ -34,6 +34,8 @@ export const ENDPOINTS = {
     byId: (id: string) => `/usuarios/${id}`,
     borrarPermanente: (id: string) => `/usuarios/${id}/permanente`,
     auditoria: '/usuarios/auditoria/logs',
+    me: '/usuarios/me',
+    cambiarPassword: '/usuarios/me/password',
   },
   privacidad: '/privacidad',
   demo: { reset: '/demo/reset' },
@@ -58,4 +60,5 @@ export const QUERY_KEYS = {
   reportes: (params: string) => ['reportes', params] as const,
   usuarios: ['usuarios'] as const,
   usuario: (id: string) => ['usuarios', id] as const,
+  perfil: ['usuarios', 'me'] as const,
 } as const;

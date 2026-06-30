@@ -45,3 +45,19 @@ export function useBorrarUsuario() {
     onSuccess: () => qc.invalidateQueries({ queryKey: QUERY_KEYS.usuarios }),
   });
 }
+
+export function usePerfil() {
+  return useQuery({
+    queryKey: QUERY_KEYS.perfil,
+    queryFn: api.usuarios.getMe,
+    enabled: authStore.isAuthenticated(),
+    retry: false,
+  });
+}
+
+export function useCambiarPassword() {
+  return useMutation({
+    mutationFn: (payload: { passwordActual: string; passwordNueva: string }) =>
+      api.usuarios.cambiarPassword(payload),
+  });
+}

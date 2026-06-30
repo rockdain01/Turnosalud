@@ -1,11 +1,27 @@
 const mongoose = require('mongoose');
 const Urgencia = require('../models/Urgencia');
+const Usuario = require('../models/Usuario');
 const AuditoriaLog = require('../models/AuditoriaLog');
 const recalcularColaUrgencia = require('../services/recalcularColaUrgencia');
 
+// Personal médico solo puede iniciar/finalizar su propio turno: se ignora lo
+// que venga en el body y se usa la identidad del token para evitar que
+// alguien marque entrada/salida de otro profesional.
+async function resolverIdentidadPropia(req) {
+    const usuario = await Usuario.findById(req.usuario.id);
+    if (!usuario) return null;
+    return { personalId: usuario._id.toString(), nombre: usuario.nombre, rol: 'medico' };
+}
+
 exports.iniciarTurno = async (req, res) => {
     try {
-        const { urgenciaId, personalId, nombre, rol } = req.body;
+        let { urgenciaId, personalId, nombre, rol } = req.body;
+
+        if (req.usuario?.rol === 'personal_medico') {
+            const propio = await resolverIdentidadPropia(req);
+            if (!propio) return res.status(404).json({ error: 'Usuario no encontrado' });
+            ({ personalId, nombre, rol } = propio);
+        }
 
         const urgencia = await Urgencia.findById(urgenciaId);
         if (!urgencia) return res.status(404).json({ error: 'Urgencia no encontrada' });
@@ -36,7 +52,11 @@ exports.iniciarTurno = async (req, res) => {
 
 exports.finalizarTurno = async (req, res) => {
     try {
-        const { urgenciaId, personalId } = req.body;
+        let { urgenciaId, personalId } = req.body;
+
+        if (req.usuario?.rol === 'personal_medico') {
+            personalId = req.usuario.id;
+        }
 
         const urgencia = await Urgencia.findById(urgenciaId);
         if (!urgencia) return res.status(404).json({ error: 'Urgencia no encontrada' });
