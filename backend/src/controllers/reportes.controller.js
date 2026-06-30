@@ -24,6 +24,7 @@ function formatearDatos(reporte, agruparPor, numDias) {
         pacientesAtendidos: d.pacientesAtendidos,
         tiempoPromedioEspera: Math.round(d.tiempoPromedioEspera * 10) / 10,
         promedioDiario: Math.round(d.pacientesAtendidos / divisor * 10) / 10,
+        nivelOcupacion: Math.round(d.nivelOcupacion * 1000) / 1000,
     }));
 }
 
@@ -97,6 +98,10 @@ exports.generarReporteHistorico = async (req, res) => {
 
         const numDias = Math.max(1, Math.round((hasta.getTime() - new Date(fechaDesde).getTime()) / (1000 * 60 * 60 * 24)) + 1);
 
+        // capacidadBase es capacidad diaria; escalarla al período agrupado para que % sea comparable
+        const diasPorPeriodo = { dia: 1, semana: 7, mes: 30, franja: 1 };
+        const multiplicadorCapacidad = diasPorPeriodo[agruparPor] ?? 1;
+
         const reporte = await PacienteCola.aggregate([
             { $match: filtro },
             {
@@ -113,6 +118,18 @@ exports.generarReporteHistorico = async (req, res) => {
                     _id: groupId,
                     pacientesAtendidos:   { $sum: 1 },
                     tiempoPromedioEspera: { $avg: '$tiempoEstimado' },
+                    capacidadBase:        { $first: '$urgenciaInfo.capacidadBase' },
+                }
+            },
+            {
+                $addFields: {
+                    nivelOcupacion: {
+                        $cond: {
+                            if:   { $gt: [{ $ifNull: ['$capacidadBase', 0] }, 0] },
+                            then: { $divide: ['$pacientesAtendidos', { $multiply: ['$capacidadBase', multiplicadorCapacidad] }] },
+                            else: 0,
+                        }
+                    }
                 }
             },
             { $sort: buildSort(agruparPor) },
@@ -122,9 +139,9 @@ exports.generarReporteHistorico = async (req, res) => {
 
         // ── CSV ────────────────────────────────────────────────────────────────
         if (formato === 'csv') {
-            const headers = 'Periodo,Urgencia,PacientesAtendidos,TiempoPromedioEspera(min),PromedioPacientesPorDia';
+            const headers = 'Periodo,Urgencia,PacientesAtendidos,TiempoPromedioEspera(min),PromedioPacientesPorDia,NivelOcupacion';
             const filas = datos.map(d =>
-                `"${d.periodo}","${d.urgencia}",${d.pacientesAtendidos},${d.tiempoPromedioEspera},${d.promedioDiario}`
+                `"${d.periodo}","${d.urgencia}",${d.pacientesAtendidos},${d.tiempoPromedioEspera},${d.promedioDiario},${(d.nivelOcupacion * 100).toFixed(1)}%`
             );
             res.setHeader('Content-Type', 'text/csv; charset=utf-8');
             res.setHeader('Content-Disposition', 'attachment; filename="reporte-historico.csv"');
@@ -147,7 +164,7 @@ exports.generarReporteHistorico = async (req, res) => {
             if (urgenciaId) doc.text(`Filtro urgencia: ${urgenciaId}`);
             doc.moveDown();
 
-            const col = { periodo: 50, urgencia: 180, pacientes: 320, tiempo: 390, ocupacion: 470 };
+            const col = { periodo: 50, urgencia: 150, pacientes: 250, tiempo: 305, promedio: 365, ocupacion: 425 };
             let rowY = doc.y;
 
             doc.font('Helvetica-Bold').fontSize(8);
@@ -155,7 +172,8 @@ exports.generarReporteHistorico = async (req, res) => {
             doc.text('Urgencia',        col.urgencia, rowY);
             doc.text('Pacientes',       col.pacientes,rowY);
             doc.text('T.Prom(min)',     col.tiempo,   rowY);
-            doc.text('Prom.pac/día',    col.ocupacion,rowY);
+            doc.text('Prom.pac/día',    col.promedio, rowY);
+            doc.text('Ocupación',       col.ocupacion,rowY);
             rowY += 14;
             doc.moveTo(50, rowY).lineTo(545, rowY).stroke();
             rowY += 4;
@@ -166,11 +184,12 @@ exports.generarReporteHistorico = async (req, res) => {
                     doc.addPage();
                     rowY = 50;
                 }
-                doc.text(d.periodo,                            col.periodo,  rowY, { width: 125 });
-                doc.text(d.urgencia,                           col.urgencia, rowY, { width: 135 });
-                doc.text(String(d.pacientesAtendidos),         col.pacientes,rowY, { width: 65 });
-                doc.text(String(d.tiempoPromedioEspera),       col.tiempo,   rowY, { width: 75 });
-                doc.text(String(d.promedioDiario),              col.ocupacion, rowY, { width: 60 });
+                doc.text(d.periodo,                            col.periodo,  rowY, { width: 95 });
+                doc.text(d.urgencia,                           col.urgencia, rowY, { width: 95 });
+                doc.text(String(d.pacientesAtendidos),         col.pacientes,rowY, { width: 50 });
+                doc.text(String(d.tiempoPromedioEspera),       col.tiempo,   rowY, { width: 55 });
+                doc.text(String(d.promedioDiario),             col.promedio, rowY, { width: 55 });
+                doc.text(`${(d.nivelOcupacion * 100).toFixed(1)}%`, col.ocupacion, rowY, { width: 60 });
                 rowY += 13;
             }
 

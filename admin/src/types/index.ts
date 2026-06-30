@@ -88,6 +88,7 @@ export interface ReporteHistorico {
   urgencia: string;
   pacientesAtendidos: number;
   tiempoPromedioEspera: number;
+  promedioDiario: number;
   nivelOcupacion: number;
 }
 
